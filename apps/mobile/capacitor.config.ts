@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
- * Interstitium Labs — Capacitor 8 config (security-first).
+ * Interstitium Labs — Capacitor 9 config (security-first).
  * appId must match store Bundle ID / applicationId.
  * allowNavigation: first-party + localhost only (see docs/ops/MOBILE-SECURITY.md).
  *
