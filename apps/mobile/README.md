@@ -31,6 +31,8 @@ CI: `.github/workflows/mobile-build.yml` builds Android (debug + release, unit t
 cd apps/mobile
 npm ci
 npm run audit          # or: npm audit --omit=dev --audit-level=high
+npm run audit:tooling  # dev deps too (the Capacitor CLI and its tar)
+npm run check:tar      # the CLI's tar is >= 8.0.2 and extracts every bundled template intact
 npx cap add android    # once — requires Android SDK
 npx cap add ios        # once — requires macOS + Xcode
 npx cap sync
