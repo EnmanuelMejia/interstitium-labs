@@ -6,10 +6,20 @@
 
 # Interstitium Labs
 
+Interstitium Labs is a free learning platform — built on one conviction: a serious technical education should not depend on what you can pay.
+
+The catalog: 685 programs and 37 courses — 722 in total — spanning artificial intelligence, software development, data, DevSecOps, cybersecurity, and the disciplines around them. Every program is taught with Noah AI and Genesis AI, the platform's twin AI tutors, who explain, quiz, review your work, and stay with you lesson by lesson.
+
+Free means free, end to end. There is no paywall and no paid tier to upgrade to: checkout is locked while free mode is on, and no payments are taken.
+
+Interstitium Labs was founded by Enmanuel D. Mejia, a senior full-stack developer and DevSecOps engineer in technology since 1997 (Intel, Comcast Business, Philips, Data Vimenca), based in Boston, Massachusetts.
+
+Start learning: https://interstitiumlabs.dev
+
+Sister project, kept separate: Interstitium Advisory — principal-led consulting — https://interstitiumadvisory.com
+
 **Live:** https://interstitiumlabs.dev  
 **Static root:** `docs/` (GitHub Pages / Cloudflare Workers Assets)
-
-Knowledge OS — Learning OS (founders, learn, prep, play, paths), academies, adaptive command, evidence.
 
 ## Security (enterprise, all builds)
 
@@ -20,7 +30,7 @@ Knowledge OS — Learning OS (founders, learn, prep, play, paths), academies, ad
 | Edge headers | `docs/_headers` + Worker snippet `docs/ops/snippets/cloudflare-worker-security-headers.js` |
 | Mobile MASVS | `docs/ops/MOBILE-SECURITY.md` · Capacitor `apps/mobile/` |
 | Store path | `docs/ops/STORE-PUBLISH.md` (Enmanuel’s Apple/Google accounts required) |
-| Payments | Payment Links only — no Stripe secrets in repo |
+| Payments | None taken — free end to end; checkout is locked while free mode is on (payment routes refuse in free mode), payment code retained dormant behind a one-flag switch; no Stripe secrets in repo |
 
 ## One site
 
@@ -54,3 +64,7 @@ Independent product work by Enmanuel D. Mejia. Pair with [devops-superlab](https
 ## Selected architecture work
 
 - [Sovereign Hybrid AI for Print & Packaging Manufacturing](case-studies/sundance-hybrid-ai/README.md): independent SunDance USA candidate case study (September–October 2026); 37-page architecture proposal, 17-slide executive presentation, data-residency-first model routing, four proposed human-governed agents, and phased roadmap. These are authored deliverables, **not** a paid consulting engagement or production deployment..
+
+## License
+
+See [LICENSE](LICENSE) for the terms that currently govern this repository.
