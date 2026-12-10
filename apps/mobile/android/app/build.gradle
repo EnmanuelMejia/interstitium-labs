@@ -28,6 +28,16 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    lint {
+        // AGP 9.4.1 lintReportDebug crashes after writing the HTML report,
+        // while generating the (now default-on) SARIF report:
+        // "Index 24 out of bounds for length 24" in AndroidLintWorkAction
+        // (CI run 48650567148). Analysis itself completes and the Capacitor
+        // library modules report fine; only this module's SARIF step dies.
+        // Keep lint fully enforced (abortOnError stays default true) with
+        // the HTML report CI uploads; drop only the crashing SARIF output.
+        sarifReport false
+    }
 }
 
 dependencies {
