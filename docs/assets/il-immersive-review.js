@@ -1,5 +1,5 @@
 /**
- * IL Immersive Review v1.4.0 (2026-11-09; v1.3.6 2026-11-06; v1.3.5 2026-11-05; v1.3.4 2026-11-04; v1.3.3 2026-11-03; v1.3.2 2026-11-02; v1.3.1 2026-10-29; v1.3.0 2026-10-21; v1.0.0 2026-10-13) — adaptive remediation loop for the CKA 3D sims.
+ * IL Immersive Review v1.4.1 (2026-12-09; v1.4.0 2026-11-09; v1.3.6 2026-11-06; v1.3.5 2026-11-05; v1.3.4 2026-11-04; v1.3.3 2026-11-03; v1.3.2 2026-11-02; v1.3.1 2026-10-29; v1.3.0 2026-10-21; v1.0.0 2026-10-13) — adaptive remediation loop for the CKA 3D sims.
  *
  * Closes the loop the 2026-10-12 exam left open: every exam miss, timeout, and free-play
  * drill result becomes a spaced-repetition card keyed to the exact predict checkpoint,
@@ -35,6 +35,7 @@
  * NetworkPolicy cards that the hands-on CKS paper (/immersive/cks/, src 'cks-paper') queued. Due cards only — no top-ups,
  * because top-ups draw from CKA predict checkpoints. Items carry cks:true. cksDue(S, C) counts what that queue would serve.
  * CKA mastery / blueprint stay CKA-only.
+ * v1.4.1 (2026-12-09): CLI coach cards from the CKS image-trust pack (cks-image-trust) get "CKS · Supply chain (image trust: hadolint, keyless signing)".
  */
 (function (root, factory) {
   var api = factory(root);
@@ -43,7 +44,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (g) {
   'use strict';
 
-  var VERSION = '1.4.0';
+  var VERSION = '1.4.1';
   var STORE_KEY = 'il.immersiveReview.v1';
   var MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
   /** Box → interval until next due. Box 0 = relearn now; box 1 = 10-minute relearning step. */
@@ -74,7 +75,7 @@
 
   function key(simId, scenarioId) { return simId + '::' + scenarioId; }
   /** CLI-lab drills outside the CKA scope still get coach cards, under an honest domain label. */
-  var CLI_DOMAIN_EXTRA = { 'aws-az-failure': 'AWS SAA-C03 · Resilience', 'cks-pod-security': 'CKS · Workload security', 'cks-supply-chain': 'CKS · Supply chain security', 'cks-runtime-security': 'CKS · Runtime security', 'cks-cluster-hardening': 'CKS · Cluster setup (CIS benchmark)', 'cks-static-analysis': 'CKS · Supply chain (static analysis)', 'cks-sandbox-runtime': 'CKS · Microservice vulnerabilities (sandboxed runtimes)' };
+  var CLI_DOMAIN_EXTRA = { 'aws-az-failure': 'AWS SAA-C03 · Resilience', 'cks-pod-security': 'CKS · Workload security', 'cks-supply-chain': 'CKS · Supply chain security', 'cks-runtime-security': 'CKS · Runtime security', 'cks-cluster-hardening': 'CKS · Cluster setup (CIS benchmark)', 'cks-static-analysis': 'CKS · Supply chain (static analysis)', 'cks-sandbox-runtime': 'CKS · Microservice vulnerabilities (sandboxed runtimes)', 'cks-image-trust': 'CKS · Supply chain (image trust: hadolint, keyless signing)' };
   /** v1.4.0: a card belongs to the CKS queue when it sits on a cks-* drill or the hands-on CKS paper queued it. */
   function isCksCard(c) { return !!c && (/^cks-/.test(String(c.simId || String(c.k || '').split('::')[0])) || !!(c.src && c.src['cks-paper'])); }
   function cliScenarioId(taskId, step) { return 'cli:' + taskId + ':' + step; }

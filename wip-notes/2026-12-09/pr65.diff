@@ -1,0 +1,1992 @@
+commit 7a487cdcfc111d094076a13fbffd61ada1a6af60
+Author: Enmanuel Mejia <mejiaenmanueld@gmail.com>
+Date:   Fri Nov 6 09:49:36 2026 -0500
+
+    musk-bar(2026-11-06): CKS sandboxed runtimes — RuntimeClass + gVisor drill
+    
+    Would Elon be impressed by THIS mediocrity? No — Closer. "Sandboxed
+    runtimes (gVisor / Kata)" was still on the CKS notCovered list under
+    Minimize Microservice Vulnerabilities (20%).
+    
+    - NEW cks-sandbox-runtime.glb (kit-v2 + Blender CLI 4.2.3 polish)
+    - sims v1.12.0: 7-checkpoint predict/reveal (missing RuntimeClass,
+      missing containerd handler, no nodeSelector, overhead.podFixed,
+      runc escape vs gVisor contained, uname/dmesg proof)
+    - CLI v1.12.0: create-runtimeclass · node-handler · blast-radius
+      (21 packs / 65 tasks / 353 steps)
+    - exam v1.8.0: CKS pool 43 → 50; review v1.3.6 labels
+    - unit 261/261 · browser 68/68 · security-check passed
+    - Notion untouched
+    
+    Stacked on musk-bar/2026-11-05-cks-static-analysis (#64).
+    Merge order: #62 → #63 → #64 → this (retarget after each merge).
+
+diff --git a/docs/assets/il-immersive-cli.js b/docs/assets/il-immersive-cli.js
+index cba65d25..393224e2 100644
+--- a/docs/assets/il-immersive-cli.js
++++ b/docs/assets/il-immersive-cli.js
+@@ -1,5 +1,5 @@
+ /**
+- * IL Immersive CLI v1.11.0 (2026-11-05; v1.10.0 2026-11-04; v1.9.0 2026-11-03; v1.8.0 2026-11-02; v1.7.0 2026-10-29; v1.6.0 2026-10-27; v1.5.0 2026-10-23; v1.4.0 2026-10-22; v1.3.0 2026-10-21; v1.2.0 2026-10-20; v1.1.0 2026-10-19; v1.0.0 2026-10-16) — type real kubectl / etcdctl / crictl / aws CLI syntax and the authored
++ * IL Immersive CLI v1.12.0 (2026-11-06; v1.11.0 2026-11-05; v1.10.0 2026-11-04; v1.9.0 2026-11-03; v1.8.0 2026-11-02; v1.7.0 2026-10-29; v1.6.0 2026-10-27; v1.5.0 2026-10-23; v1.4.0 2026-10-22; v1.3.0 2026-10-21; v1.2.0 2026-10-20; v1.1.0 2026-10-19; v1.0.0 2026-10-16) — type real kubectl / etcdctl / crictl / aws CLI syntax and the authored
+  * glTF scene changes. Killercoda-style tasks (goal → ordered steps → verify) over the SAME in-browser rules
+  * engine (il-immersive-sims.js) that drives the predict→reveal drills.
+  *
+@@ -96,6 +96,14 @@
+  * (CreateContainerConfigError in `kubectl describe pod`). Tasks: kubesec-gate · kube-linter · image-user.
+  * Voice: "kube linter" → kube-linter, "kube sec" → kubesec.
+  *
++ * v1.12.0 (2026-11-06) — the sixth CKS pack (21 total), Minimize Microservice Vulnerabilities: sandboxed container runtimes
++ * (RuntimeClass + gVisor), on the NEW authored cks-sandbox-runtime.glb: `kubectl get|describe runtimeclass`, `kubectl apply -f`
++ * of a RuntimeClass or a Deployment that names it (the ReplicaSet's FailedCreate when the class is missing), `kubectl rollout
++ * restart`, `kubectl get pods -o wide` / `describe pod` / `get events` (FailedCreatePodSandBox, FailedScheduling with the
++ * overhead), containerd's config.toml (`sed -i '/runsc/s/^#//'`, `systemctl restart containerd`), and, inside the pod,
++ * `uname -r` (4.4.0 under gVisor), `dmesg` and a lab-only host-kernel PoC (simulated; no exploit code). Tasks:
++ * create-runtimeclass · node-handler · blast-radius. Voice: "runtime class" → runtimeclass, "g visor" → gvisor.
++ *
+  * Pure + UMD so `node --test` exercises exactly what the browser runs.
+  *   run(simId, state, line, ctx) → { out:[lines], exit, set:{statePatch}|null, events:[…], action, verb }
+  *   taskStatus(simId, taskId, state, ctx) → { done, next, steps:[{ label, done, hint }] }
+@@ -4177,6 +4185,211 @@
+     ]
+   };
+ 
++  /* ── pack: CKS Minimize Microservice Vulnerabilities — sandboxed runtimes: RuntimeClass + gVisor (v1.12.0, 2026-11-06 — the sixth CKS pack) ──
++   * Drives cks-sandbox-runtime on the NEW authored cks-sandbox-runtime.glb. The lab box is node01 (labelled
++   * sandbox.gvisor.dev/runtime=gvisor) with an admin kubeconfig and root; node02 has no runsc. kubectl lines follow kubectl's
++   * formats and the admission / scheduler / containerd messages follow the real ones; pods, events, uname and dmesg inside the
++   * pod are computed from sim state and labelled representative. The kernel-bug PoC is a lab-only simulation (no exploit code).
++   * No live cluster, no real containerd, runsc or kernel, no clock: the kubelet's sandbox retry and the ReplicaSet back-off
++   * are explained, not waited for. */
++  var SB_CFG = '/etc/containerd/config.toml', SB_HOST_KERNEL = '6.8.0-45-generic';
++  var SB_NOTE = 'Lab box = node01 (labelled sandbox.gvisor.dev/runtime=gvisor; containerd config ' + SB_CFG + ') with an admin kubeconfig and root; node02 has no runsc and more free CPU. Output follows kubectl, the RuntimeClass admission plugin, the scheduler and containerd formats; gVisor reports an emulated kernel (uname -r 4.4.0). The kernel-bug PoC (/lab/kernel-bug-poc) is a simulation with no exploit code. Computed by the rules engine and labelled representative — no real containerd, runsc or kernel.';
++  var SB_RC_FULL = ['apiVersion: node.k8s.io/v1', 'kind: RuntimeClass', 'metadata:', '  name: gvisor', 'handler: runsc', 'overhead:', '  podFixed:', '    cpu: 250m', '    memory: 120Mi', 'scheduling:', '  nodeSelector:', '    sandbox.gvisor.dev/runtime: gvisor'];
++  var SB_RC_BARE = ['apiVersion: node.k8s.io/v1', 'kind: RuntimeClass', 'metadata:', '  name: gvisor', 'handler: runsc'];
++  function sbDeploy(rc, cpu) {
++    return ['apiVersion: apps/v1', 'kind: Deployment', 'metadata:', '  name: payments-api', '  namespace: payments', 'spec:', '  replicas: 1', '  selector:', '    matchLabels: {app: payments-api}', '  template:', '    metadata:', '      labels: {app: payments-api}', '    spec:']
++      .concat(rc ? ['      runtimeClassName: gvisor'] : []).concat(['      containers:', '      - name: api', '        image: registry.example.com/payments-api:1.4.2', '        resources:', '          requests: {cpu: ' + cpu + ', memory: 256Mi}']);
++  }
++  var SB_REV = { orig: 'payments-api-6c8f9d7b5-k9w2x', gv: 'payments-api-7d5b8c6f4-q4m7z', big: 'payments-api-5b9f7c8d6-r8n2t' };
++  function sbCfgLines(s) {
++    var on = s.cfgRunsc !== false, c = on ? '' : '#';
++    return ['version = 2', '[plugins."io.containerd.grpc.v1.cri".containerd]', '  default_runtime_name = "runc"', '[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc]', '  runtime_type = "io.containerd.runc.v2"',
++      c + '[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]', c + '  runtime_type = "io.containerd.runsc.v1"'];
++  }
++  /** s/a/b/[g] optionally behind a /address/ ; returns the edited lines or null when the script is not modelled. */
++  function sbSed(lines, expr) {
++    var addr = null, e = String(expr || ''), am = /^\/([^\/]+)\/(s.*)$/.exec(e);
++    if (am) { addr = saPat(am[1]); e = am[2]; }
++    var ops = saSed(e); if (!ops || ops.some(function (o) { return o.d; })) return null;
++    return lines.map(function (l) { if (addr && !addr.test(l)) return l; var out = l; ops.forEach(function (op) { out = out.replace(new RegExp(op.re.source, op.g ? 'g' : ''), function () { return op.b; }); }); return out; });
++  }
++  function sbRows(s, m, wide) {
++    var rev = s.useRC ? (s.bigReq ? SB_REV.big : SB_REV.gv) : SB_REV.orig, hdr = ['NAME', 'READY', 'STATUS', 'RESTARTS', 'AGE'].concat(wide ? ['IP', 'NODE'] : []);
++    var rows = [hdr], old = [SB_REV.orig, '1/1', 'Running', '0', '3d'].concat(wide ? ['10.244.1.14', 'node01'] : []);
++    if (m.phase === 'running-runc') return table([hdr, old]);
++    if (m.phase === 'running-gvisor') return table([hdr, [rev, '1/1', 'Running', '0', '41s'].concat(wide ? ['10.244.1.21', 'node01'] : [])]);
++    rows.push(old);
++    if (m.phase === 'sandbox-fail') rows.push([rev, '0/1', 'ContainerCreating', '0', '36s'].concat(wide ? ['<none>', m.node] : []));
++    if (m.phase === 'pending-cpu') rows.push([rev, '0/1', 'Pending', '0', '36s'].concat(wide ? ['<none>', '<none>'] : []));
++    return table(rows);
++  }
++  var sbPack = {
++    sim: 'cks-sandbox-runtime',
++    prompt: 'student@node01:~$',
++    note: SB_NOTE,
++    files: {
++      'runtimeclass-gvisor.yaml': { set: { rcExists: true, rcSelector: true, overhead: true }, yaml: SB_RC_FULL },
++      'runtimeclass-gvisor-bare.yaml': { set: { rcExists: true, rcSelector: false, overhead: false }, yaml: SB_RC_BARE },
++      'payments-api.yaml': { set: { useRC: false, bigReq: false }, yaml: sbDeploy(false, '600m') },
++      'payments-api-gvisor.yaml': { set: { useRC: true, bigReq: false }, yaml: sbDeploy(true, '600m') },
++      'payments-api-gvisor-big.yaml': { set: { useRC: true, bigReq: true }, yaml: sbDeploy(true, '800m') }
++    },
++    examples: ['kubectl get runtimeclass', 'kubectl describe runtimeclass gvisor', 'cat runtimeclass-gvisor.yaml', 'kubectl apply -f runtimeclass-gvisor.yaml', 'kubectl apply -f payments-api-gvisor.yaml',
++      'kubectl get pods -n payments -o wide', 'kubectl describe pod -n payments -l app=payments-api', 'kubectl get events -n payments', 'kubectl rollout restart deployment payments-api -n payments',
++      'cat ' + SB_CFG, "sed -i '/runsc/s/^#//' " + SB_CFG, 'systemctl restart containerd', 'uname -r', 'kubectl exec -n payments deploy/payments-api -- uname -r', 'kubectl exec -n payments deploy/payments-api -- dmesg',
++      'kubectl exec -n payments deploy/payments-api -- /lab/kernel-bug-poc'],
++    run: function (u, s, d, ctx) {
++      var t = u.t, m = d.metrics, head = t[0] || '';
++      var fr = null;
++      if (head === 'cat' && t[1] === SB_CFG) return res(sbCfgLines(s), 0, null, ['cat', s.cfgRunsc === false ? 'cfg-runsc-disabled' : 'cfg-runsc-enabled']);
++      if (head === 'sed') {
++        var file = String(t[t.length - 1] || '');
++        if (file !== SB_CFG) return res(['sim: this drill models sed on ' + SB_CFG + ' only'], 2);
++        var inPlace = t.some(function (a) { return /^-[a-zA-Z]*i/.test(a) || a === '--in-place'; });
++        var ex = []; for (var i = 1; i < t.length - 1; i++) { if (t[i] === '-e') { ex.push(t[++i]); continue; } if (t[i].charAt(0) === '-') continue; ex.push(t[i]); }
++        var before = sbCfgLines(s), after = before;
++        for (var j = 0; j < ex.length && after; j++) after = sbSed(after, ex[j]);
++        if (!after) return res(["sed: -e expression #1, char 1: unknown command: `" + String(ex[0] || '').charAt(0) + "'  (sim: this drill models s/a/b/[g], optionally behind a /address/)"], 1);
++        if (!inPlace) return res(['(sim) without -i sed prints the edited file to stdout — nothing was written'].concat(after), 0);
++        if (after.join('\n') === before.join('\n')) return res([], 0, null, ['sed-nochange']);
++        var on = sbCfgLines({ cfgRunsc: true }).join('\n') === after.join('\n'), off = sbCfgLines({ cfgRunsc: false }).join('\n') === after.join('\n');
++        if (!on && !off) return res(['(sim) refused: that edit leaves ' + SB_CFG + ' in a shape this drill does not model (the runsc runtime table either commented out or active, nothing else changed)'], 1, null, ['sed-bad-edit']);
++        return res(['(sim) ' + SB_CFG + ' updated — containerd reads it at start, so it is not loaded yet'], 0, { cfgRunsc: on }, ['cfg-edited']);
++      }
++      if (head === 'systemctl') {
++        if (t[2] !== 'containerd' || !/^(restart|status)$/.test(t[1] || '')) return res(['sim: this drill models systemctl restart|status containerd'], 2);
++        if (t[1] === 'status') return res(['● containerd.service - containerd container runtime', '     Active: active (running)', '(sim) runsc ' + (s.handlerNode01 ? 'is loaded' : 'is not in the loaded config')], 0, null, ['ctrd-status']);
++        var loaded = s.cfgRunsc !== false;
++        return res([], 0, { handlerNode01: loaded }, ['ctrd-restart', loaded ? 'ctrd-runsc-loaded' : 'ctrd-restart-nochange']);
++      }
++      if (head === 'uname') return t[1] === '-r' ? res([SB_HOST_KERNEL], 0, null, ['uname-host']) : res(['sim: this drill models uname -r'], 2);
++      if (head === 'kubectl' && t[1] === 'exec') {
++        var ea = execArgs(t);
++        if (!ea || !ea.hasDd || !ea.cmd.length) return res(['error: you must specify at least one command for the container'], 1);
++        if (ea.ns !== 'payments' || ea.target !== 'payments-api') return res(['Error from server (NotFound): pods "' + (ea.target || '') + '" not found'], 1);
++        var c = ea.cmd, answering = m.sandboxed;
++        if (c[0] === 'uname' && c[1] === '-r') return res([answering ? '4.4.0' : SB_HOST_KERNEL], 0, null, [answering ? 'uname-gvisor' : 'uname-host']);
++        if (c[0] === 'dmesg' && c.length === 1) {
++          if (!answering) return res(['dmesg: read kernel buffer failed: Operation not permitted'], 1, null, ['dmesg-runc']);
++          return res(['[    0.000000] Starting gVisor...', '[    0.436121] Searching for needles in stacks...', '[    0.870316] Creating cloned children...', '[    1.236140] Granting licence to kill(2)...', '[    1.471833] Ready!', '(sim) representative: gVisor prints its own boot messages, not the node\'s ring buffer'], 0, null, ['dmesg-gvisor']);
++        }
++        if (c[0] === '/lab/kernel-bug-poc' && c.length === 1) {
++          var pre = ['[lab-only PoC — simulated, no real exploit code]', '[*] calling the vulnerable syscall path from inside payments-api'];
++          if (!s.kernelBug) return res(pre.concat(['[-] this host kernel is patched: not vulnerable']), 1, null, ['poc-run', 'poc-patched']);
++          if (answering) return res(pre.concat(['[-] the Sentry implemented the syscall in user space: the host-kernel path was never reached', 'poc failed (exit 1) — contained']), 1, null, ['poc-run', 'poc-contained']);
++          return res(pre.concat(['[+] host kernel reached on node01: container escape', '# id', 'uid=0(root) gid=0(root) groups=0(root)  (host namespace, node01)', '(sim) every other pod on node01 and the kubelet credentials are now in reach']), 0, null, ['poc-run', 'poc-escape']);
++        }
++        return res(['sim: this drill models uname -r, dmesg and /lab/kernel-bug-poc inside the pod'], 2);
++      }
++      fr = fileRun(sbPack, t); if (fr) return fr;
++      if (head !== 'kubectl') return null;
++      var verb = t[1] || '', args = positional(t.slice(2), KUBECTL_VALUED), ns = nsOf(t), out = flag(t, ['-o', '--output']);
++      if (verb === 'apply') {
++        var a = applyFile(sbPack, t); if (a.err) return a.err;
++        var base = a.name.replace(/\.yaml$/, '');
++        if (/^runtimeclass-/.test(base)) {
++          var same = s.rcExists && !!s.rcSelector === a.f.set.rcSelector && !!s.overhead === a.f.set.overhead;
++          var word = !s.rcExists ? 'created' : (same ? 'unchanged' : 'configured');
++          var sset = { rcExists: true, rcSelector: a.f.set.rcSelector, overhead: a.f.set.overhead };
++          if (s.useRC && !s.rcExists) sset.backoff = true;
++          return res(['runtimeclass.node.k8s.io/gvisor ' + word], 0, sset, ['apply', 'apply-' + base]);
++        }
++        var same2 = !!s.useRC === a.f.set.useRC && !!s.bigReq === a.f.set.bigReq;
++        return res(['deployment.apps/payments-api ' + (same2 ? 'unchanged' : 'configured')], 0, { useRC: a.f.set.useRC, bigReq: a.f.set.bigReq, rolled: true }, ['apply', 'apply-' + base]);
++      }
++      if (verb === 'rollout' && t[2] === 'restart') {
++        var ra = positional(t.slice(3), KUBECTL_VALUED), kind = String(ra[0] || '').split('/')[0], rname = ra[1] || String(ra[0] || '').split('/')[1] || '';
++        if (!/^(deploy|deployment|deployments)(\.apps)?$/.test(kind) || rname !== 'payments-api' || ns !== 'payments') return notFound('deployments.apps', rname || kind);
++        return res(['deployment.apps/payments-api restarted'], 0, { backoff: false, rolled: true }, ['rollout-restart']);
++      }
++      if (verb === 'get' && /^(runtimeclass(es)?|rc)$/.test(args[0] || '')) {
++        if (!s.rcExists) return res(['No resources found'], 0, null, ['get-rc', 'rc-none']);
++        if (args[1] && args[1] !== 'gvisor') return notFound('runtimeclasses.node.k8s.io', args[1]);
++        return res(table([['NAME', 'HANDLER', 'AGE'], ['gvisor', 'runsc', '5m']]), 0, null, ['get-rc', 'rc-seen']);
++      }
++      if (verb === 'describe' && /^(runtimeclass(es)?|rc)$/.test(args[0] || '')) {
++        if (!s.rcExists || (args[1] && args[1] !== 'gvisor')) return notFound('runtimeclasses.node.k8s.io', args[1] || 'gvisor');
++        var o = ['Name:         gvisor', 'Labels:       <none>', 'API Version:  node.k8s.io/v1', 'Kind:         RuntimeClass', 'Handler:      runsc'];
++        if (s.overhead) o.push('Overhead:', '  Pod Fixed:', '    Cpu:     250m', '    Memory:  120Mi');
++        if (s.rcSelector) o.push('Scheduling:', '  Node Selector:', '    sandbox.gvisor.dev/runtime:  gvisor');
++        o.push('(sim) representative, trimmed' + (!s.overhead && !s.rcSelector ? ' — no Overhead and no Scheduling stanza: the cluster is assumed homogeneous and the sandbox is not accounted' : ''));
++        return res(o, 0, null, ['describe-rc', !s.overhead && !s.rcSelector ? 'describe-rc-bare' : 'describe-rc-full']);
++      }
++      if (verb === 'get' && /^(pods?|po)$/.test(args[0] || '')) {
++        if (ns !== 'payments') return res(['No resources found in ' + (typeof ns === 'string' ? ns : 'default') + ' namespace.'], 0);
++        var rows = sbRows(s, m, out === 'wide');
++        var evs = ['get-pods', 'pods-' + m.phase.replace('running-', '')];
++        if (m.phase === 'running-gvisor') evs.push('pods-sandboxed');
++        var note = { backoff: '(sim) the ReplicaSet controller is backing off after FailedCreate — no new pod yet; kubectl rollout restart retries now',
++          rejected: '(sim) no new pod: the ReplicaSet could not create one (see kubectl get events -n payments)',
++          'sandbox-fail': '(sim) the new pod is stuck on ' + m.node + '; the old pod keeps serving (maxUnavailable rounds down to 0)',
++          'pending-cpu': '(sim) the new pod is unschedulable; the old pod keeps serving' }[m.phase];
++        return res(note ? rows.concat([note]) : rows, 0, null, evs);
++      }
++      if (verb === 'get' && /^(events?|ev)$/.test(args[0] || '')) {
++        if (ns !== 'payments') return res(['No resources found in ' + (typeof ns === 'string' ? ns : 'default') + ' namespace.'], 0);
++        var ev = {
++          rejected: ['replicaset/' + SB_REV.gv.replace(/-[a-z0-9]+$/, ''), 'Warning  FailedCreate', 'Error creating: pods "' + SB_REV.gv.replace(/-[a-z0-9]+$/, '') + '-" is forbidden: pod rejected: RuntimeClass "gvisor" not found'],
++          backoff: ['replicaset/' + SB_REV.gv.replace(/-[a-z0-9]+$/, ''), 'Warning  FailedCreate', 'Error creating: pods "' + SB_REV.gv.replace(/-[a-z0-9]+$/, '') + '-" is forbidden: pod rejected: RuntimeClass "gvisor" not found'],
++          'sandbox-fail': ['pod/' + (s.bigReq ? SB_REV.big : SB_REV.gv), 'Warning  FailedCreatePodSandBox', 'Failed to create pod sandbox: rpc error: code = Unknown desc = failed to get sandbox runtime: no runtime for "runsc" is configured'],
++          'pending-cpu': ['pod/' + (s.bigReq ? SB_REV.big : SB_REV.gv), 'Warning  FailedScheduling', '0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn\'t match Pod\'s node affinity/selector.']
++        }[m.phase];
++        if (!ev) return res(['No resources found in payments namespace.'], 0, null, ['get-events', 'events-quiet']);
++        var tag = { rejected: 'events-rc-missing', backoff: 'events-rc-missing', 'sandbox-fail': 'events-no-runtime', 'pending-cpu': 'events-pending-cpu' }[m.phase];
++        return res(table([['LAST SEEN', 'TYPE', 'REASON', 'OBJECT', 'MESSAGE'], ['14s', ev[1].split(/\s+/)[0], ev[1].split(/\s+/)[1], ev[0], ev[2]]]).concat(['(sim) representative']), 0, null, ['get-events', tag]);
++      }
++      if (verb === 'describe' && /^(pods?|po)$/.test(args[0] || '')) {
++        if (ns !== 'payments') return res(['No resources found in ' + (typeof ns === 'string' ? ns : 'default') + ' namespace.'], 0);
++        var rev = s.useRC ? (s.bigReq ? SB_REV.big : SB_REV.gv) : SB_REV.orig;
++        if (m.phase === 'sandbox-fail') return res(['Name:                 ' + rev, 'Namespace:            payments', 'Node:                 ' + m.node + '/10.0.0.1' + (m.node === 'node01' ? '2' : '3'), 'Status:               Pending', 'Runtime Class Name:   gvisor', 'Events:', '  Type     Reason                  Age   From     Message', '  ----     ------                  ----  ----     -------',
++          '  Warning  FailedCreatePodSandBox  8s    kubelet  Failed to create pod sandbox: rpc error: code = Unknown desc = failed to get sandbox runtime: no runtime for "runsc" is configured', '(sim) representative, trimmed — the kubelet keeps retrying the sandbox'], 0, null, ['describe', 'describe-no-runtime']);
++        if (m.phase === 'pending-cpu') return res(['Name:                 ' + rev, 'Namespace:            payments', 'Node:                 <none>', 'Status:               Pending', 'Runtime Class Name:   gvisor', 'Events:', '  Type     Reason            Age   From               Message', '  ----     ------            ----  ----               -------',
++          '  Warning  FailedScheduling  9s    default-scheduler  0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn\'t match Pod\'s node affinity/selector. (requests ' + m.req + 'm + RuntimeClass overhead ' + m.overheadCpu + 'm = ' + m.total + 'm; node01 has ' + m.free + 'm free)', '(sim) representative, trimmed'], 0, null, ['describe', 'describe-pending-cpu']);
++        return res(['Name:                 ' + (m.phase === 'running-gvisor' ? rev : SB_REV.orig), 'Namespace:            payments', 'Node:                 node01/10.0.0.12', 'Status:               Running', 'Runtime Class Name:   ' + (m.phase === 'running-gvisor' ? 'gvisor' : '<none>'), 'Events:               <none>', '(sim) representative, trimmed'], 0, null, ['describe']);
++      }
++      return null;
++    },
++    tasks: [
++      { id: 'create-runtimeclass', title: 'Sandbox payments-api with gVisor: a Deployment that names a RuntimeClass that does not exist yet',
++        goal: 'The payments-api Deployment runs on runc. Reference RuntimeClass gvisor before it exists, read why the ReplicaSet cannot create the pod, create the RuntimeClass (handler runsc, with the node selector and the overhead), roll the Deployment and prove with uname -r that the pod got gVisor.',
++        setup: { rcExists: false, rcSelector: false, overhead: false, useRC: false, bigReq: false, handlerNode01: true, cfgRunsc: true, kernelBug: false, rolled: true, backoff: false },
++        steps: [
++          { label: 'See that the cluster has no RuntimeClass yet', event: 'rc-none', hint: 'kubectl get runtimeclass' },
++          { label: 'Apply the Deployment that sets runtimeClassName: gvisor', event: 'apply-payments-api-gvisor', hint: 'kubectl apply -f payments-api-gvisor.yaml' },
++          { label: 'Read the FailedCreate event: pod rejected, RuntimeClass "gvisor" not found', event: 'events-rc-missing', hint: 'kubectl get events -n payments' },
++          { label: 'Create the RuntimeClass with its nodeSelector and overhead', state: function (s) { return !!(s.rcExists && s.rcSelector && s.overhead); }, hint: 'kubectl apply -f runtimeclass-gvisor.yaml' },
++          { label: 'Roll the Deployment now instead of waiting for the controller back-off', event: 'rollout-restart', hint: 'kubectl rollout restart deployment payments-api -n payments' },
++          { label: 'See the new pod Running on node01', event: 'pods-sandboxed', hint: 'kubectl get pods -n payments -o wide' },
++          { label: 'Prove the sandbox: the pod reports gVisor\'s emulated kernel 4.4.0', event: 'uname-gvisor', hint: 'kubectl exec -n payments deploy/payments-api -- uname -r' }
++        ] },
++      { id: 'node-handler', title: 'FailedCreatePodSandBox: no runtime for "runsc" is configured — fix containerd on node01',
++        goal: 'RuntimeClass gvisor exists and the pod is scheduled to node01, but it never starts. Find the kubelet\'s reason, enable the runsc runtime in containerd\'s config, restart containerd, watch the same pod start and check gVisor\'s own boot messages from inside.',
++        setup: { rcExists: true, rcSelector: true, overhead: true, useRC: true, bigReq: false, handlerNode01: false, cfgRunsc: false, kernelBug: false, rolled: true, backoff: false },
++        steps: [
++          { label: 'See the new pod stuck in ContainerCreating on node01 (old pod still serving)', event: 'pods-sandbox-fail', hint: 'kubectl get pods -n payments -o wide' },
++          { label: 'Read the kubelet\'s reason: no runtime for "runsc" is configured', event: 'describe-no-runtime', hint: 'kubectl describe pod -n payments -l app=payments-api' },
++          { label: 'Look at containerd\'s config: the runsc table is commented out', event: 'cfg-runsc-disabled', hint: 'cat ' + SB_CFG },
++          { label: 'Uncomment the runsc runtime table', state: function (s) { return s.cfgRunsc === true; }, hint: "sed -i '/runsc/s/^#//' " + SB_CFG },
++          { label: 'Restart containerd so it loads the new config', state: function (s) { return !!s.handlerNode01; }, hint: 'systemctl restart containerd' },
++          { label: 'See the same pod Running (the kubelet retried the sandbox)', event: 'pods-sandboxed', hint: 'kubectl get pods -n payments -o wide' },
++          { label: 'Read gVisor\'s boot messages from inside the pod', event: 'dmesg-gvisor', hint: 'kubectl exec -n payments deploy/payments-api -- dmesg' }
++        ] },
++      { id: 'blast-radius', title: 'Host-kernel bug under runc: escape; under gVisor: contained — and the overhead that makes the pod Pending',
++        goal: 'payments-api runs on runc and a RuntimeClass with no scheduling or overhead exists. Run the lab PoC to see the escape, add the node selector and the overhead to the RuntimeClass, try the 800m variant (it will not schedule), fall back to the 600m one, and run the PoC again.',
++        setup: { rcExists: true, rcSelector: false, overhead: false, useRC: false, bigReq: false, handlerNode01: true, cfgRunsc: true, kernelBug: true, rolled: true, backoff: false },
++        steps: [
++          { label: 'Run the PoC inside the runc pod: container escape to node01', event: 'poc-escape', hint: 'kubectl exec -n payments deploy/payments-api -- /lab/kernel-bug-poc' },
++          { label: 'Inspect the RuntimeClass: no Overhead, no Scheduling', event: 'describe-rc-bare', hint: 'kubectl describe runtimeclass gvisor' },
++          { label: 'Apply the full RuntimeClass (nodeSelector + overhead)', state: function (s) { return !!(s.rcSelector && s.overhead); }, hint: 'kubectl apply -f runtimeclass-gvisor.yaml' },
++          { label: 'Apply the 800m sandboxed variant', event: 'apply-payments-api-gvisor-big', hint: 'kubectl apply -f payments-api-gvisor-big.yaml' },
++          { label: 'See it Pending: 800m + 250m overhead does not fit in 1000m', event: 'pods-pending-cpu', hint: 'kubectl get pods -n payments' },
++          { label: 'Apply the 600m sandboxed variant', state: function (s) { return !!(s.useRC && !s.bigReq); }, hint: 'kubectl apply -f payments-api-gvisor.yaml' },
++          { label: 'See the pod Running on node01', event: 'pods-sandboxed', hint: 'kubectl get pods -n payments -o wide' },
++          { label: 'Run the PoC again: the Sentry contains it', event: 'poc-contained', hint: 'kubectl exec -n payments deploy/payments-api -- /lab/kernel-bug-poc' }
++        ] }
++    ]
++  };
++
+   /** Prompt for the terminal after the last command (node packs change host with `ssh NODE` / `exit`). */
+   function promptFor(simId, ctx) {
+     var p = PACKS[simId]; if (!p) return '';
+@@ -4184,7 +4397,7 @@
+   }
+ 
+   var PACKS = {};
+-  [etcdPack, cpPack, schedPack, hpaPack, awsPack, netpolPack, rbacPack, storagePack, ingressPack, gatewayPack, configPack, nodePack, svcDnsPack, cniPack, meshPack, cksPack, scPack, rtPack, chPack, saPack].forEach(function (p) { PACKS[p.sim] = p; });
++  [etcdPack, cpPack, schedPack, hpaPack, awsPack, netpolPack, rbacPack, storagePack, ingressPack, gatewayPack, configPack, nodePack, svcDnsPack, cniPack, meshPack, cksPack, scPack, rtPack, chPack, saPack, sbPack].forEach(function (p) { PACKS[p.sim] = p; });
+ 
+   /* ── Lab Muse coach content (v1.1.0): per step [nudge (tip, never the command), focus (authored glTF node regex)] ── */
+   var COACH = {
+@@ -4693,7 +4906,37 @@
+         ['Send the edited file to the API server again.', '^(edge-gate-api|kube-apiserver)$'],
+         ['List the pods again; both new ones should be ready.', '^(payments-pod)$']
+       ]
+-
++    },
++    /* v1.12.0 (2026-11-06) — CKS minimize microservice vulnerabilities: sandboxed runtimes (RuntimeClass + gVisor) on cks-sandbox-runtime.glb */
++    'cks-sandbox-runtime': {
++      'create-runtimeclass': [
++        ['Ask the cluster which sandbox classes it knows about.', '^(runtimeclass|edge-rc-deploy)$'],
++        ['Send the Deployment manifest that names the class; the object itself will be accepted.', '^(deploy-card|field-runtimeclass|edge-rc-deploy)$'],
++        ['The ReplicaSet is the one trying to create pods. List the namespace events.', '^(sim-rc-missing|runtimeclass|kube-apiserver)$'],
++        ['The class is a cluster-scoped object that maps a name to a handler; use the lab file that also sets scheduling and overhead.', '^(runtimeclass|rc-selector|rc-overhead)$'],
++        ['The ReplicaSet is backing off. Force a new rollout of the Deployment.', '^(deploy-card|field-runtimeclass|payments-pod)$'],
++        ['List the pods with node names and see where the new one runs.', '^(payments-pod|sentry|node-01)$'],
++        ['Ask the kernel inside the pod for its release string; compare with node01\'s own.', '^(sentry|edge-syscall-sentry|payments-pod)$']
++      ],
++      'node-handler': [
++        ['List the pods with the NODE column; the new one is not Ready.', '^(payments-pod|sim-no-runtime-n1|node-01)$'],
++        ['The pod events carry the kubelet\'s sandbox error. Describe the pod by label.', '^(sim-no-runtime-n1|handler-runsc)$'],
++        ['The handler name is resolved by the runtime on the node, from its own config file.', '^(containerd|handler-runsc)$'],
++        ['Remove the leading comment character from the runsc lines only; address the lines by pattern.', '^(containerd|handler-runsc)$'],
++        ['containerd reads its config at start. Restart the unit.', '^(containerd|handler-runsc|edge-containerd-runsc)$'],
++        ['The kubelet keeps retrying the sandbox. List the pods again.', '^(payments-pod|sentry)$'],
++        ['The container\'s kernel log is not the node\'s. Read it from inside the pod.', '^(sentry|gofer|edge-syscall-sentry)$']
++      ],
++      'blast-radius': [
++        ['Run the lab proof-of-concept binary inside the pod and read where it ends up.', '^(attacker-poc|sim-escape|host-kernel|edge-syscall-host)$'],
++        ['Inspect the existing RuntimeClass and note which stanzas it lacks.', '^(runtimeclass|rc-selector|rc-overhead)$'],
++        ['Re-apply the full RuntimeClass file; it adds scheduling and overhead.', '^(rc-selector|rc-overhead|runtimeclass)$'],
++        ['Apply the sandboxed variant that asks for 800m CPU.', '^(deploy-card|field-requests|field-runtimeclass)$'],
++        ['List the pods; the new one never gets a node.', '^(sim-pending-cpu|cpu-capacity|sim-overhead-slab)$'],
++        ['Go back to the sandboxed variant with the smaller CPU request.', '^(field-requests|deploy-card)$'],
++        ['List pods with node names; the new pod should run on node01.', '^(payments-pod|sentry)$'],
++        ['Run the same proof-of-concept again.', '^(sim-contained|sentry|attacker-poc)$']
++      ]
+     }
+   };
+   Object.keys(COACH).forEach(function (simId) {
+@@ -4927,7 +5170,7 @@
+     [/\bstorage ?class(es)?\b/g, 'storageclass$1'], [/\bendpoint ?slices?\b/g, 'endpointslices'], [/\bdaemon ?sets?\b/g, 'daemonsets'],
+     [/\bistio ?(control|ctl|cuttle|c t l)\b/g, 'istioctl'], [/\bpeer ?authentications?\b/g, 'peerauthentication'], [/\bi ?p ?pool(s?)\b/g, 'ippool$1'], [/\b(cube|kube) ?(adm|admin|a d m)\b/g, 'kubeadm'], [/\bproxy status\b/g, 'proxy-status'],
+     [/\bn ?s ?look ?up\b/g, 'nslookup'], [/\bcore ?d n s\b|\bcore ?dns\b/g, 'coredns'], [/\bconfig ?maps?\b/g, 'configmap'], [/\bresolv(e)? dot conf\b/g, 'resolv.conf'],
+-    [/\bco ?sign\b/g, 'cosign'], [/\b(cube|kube) ?bench\b/g, 'kube-bench'], [/\b(cube|kube) ?linter\b/g, 'kube-linter'], [/\b(cube|kube) ?sec\b/g, 'kubesec'], [/\bapp ?armou?r\b/g, 'apparmor'], [/\ba ?a ?status\b/g, 'aa-status'], [/\bs ?bom\b/g, 'sbom'], [/\bsec ?comp\b/g, 'seccomp'], [/\bdry run\b/g, 'dry-run'], [/\bcan i\b/g, 'can-i'], [/\bsudo\b/g, 'sudo'],
++    [/\bco ?sign\b/g, 'cosign'], [/\b(cube|kube) ?bench\b/g, 'kube-bench'], [/\b(cube|kube) ?linter\b/g, 'kube-linter'], [/\b(cube|kube) ?sec\b/g, 'kubesec'], [/\brun ?time ?class(es)?\b/g, 'runtimeclass$1'], [/\bg ?visor\b/g, 'gvisor'], [/\bcontainer ?d\b/g, 'containerd'], [/\bapp ?armou?r\b/g, 'apparmor'], [/\ba ?a ?status\b/g, 'aa-status'], [/\bs ?bom\b/g, 'sbom'], [/\bsec ?comp\b/g, 'seccomp'], [/\bdry run\b/g, 'dry-run'], [/\bcan i\b/g, 'can-i'], [/\bsudo\b/g, 'sudo'],
+     [/\b(dash dash|double dash|minus minus)\s+(?=(curl|wget|nslookup|dig|host|getent|sh|bash|cat|ls|env)\b)/g, '-- '],
+     [/\b(dash dash|double dash|minus minus)\s+/g, '--'], [/\b(dash|minus|hyphen)\s+/g, '-'],
+     [/\s*\b(slash|forward slash)\b\s*/g, '/'], [/\s*\b(dot|period)\b\s*/g, '.'],
+@@ -4993,7 +5236,7 @@
+   }
+ 
+   return {
+-    VERSION: '1.11.0',
++    VERSION: '1.12.0',
+     honesty: HONESTY,
+     tokenize: tokenize,
+     flag: flag,
+diff --git a/docs/assets/il-immersive-exam.js b/docs/assets/il-immersive-exam.js
+index 9ca8a68a..6ee997a3 100644
+--- a/docs/assets/il-immersive-exam.js
++++ b/docs/assets/il-immersive-exam.js
+@@ -1,5 +1,5 @@
+ /**
+- * IL Immersive Exam v1.7.0 (2026-11-05; v1.6.0 2026-11-04; v1.5.0 2026-11-03; v1.4.0 2026-11-02; v1.3.0 2026-10-29; v1.2.0 2026-10-21; v1.1.0 2026-10-12; adaptive focus 2026-10-13) — timed CKA (and, since
++ * IL Immersive Exam v1.8.0 (2026-11-06; v1.7.0 2026-11-05; v1.6.0 2026-11-04; v1.5.0 2026-11-03; v1.4.0 2026-11-02; v1.3.0 2026-10-29; v1.2.0 2026-10-21; v1.1.0 2026-10-12; adaptive focus 2026-10-13) — timed CKA (and, since
+  * v1.3.0, CKS) mock exam over authored 3D sims.
+  *
+  * Chains predict-then-reveal checkpoints from the CKA interactive sims under a
+@@ -32,6 +32,10 @@
+  * workloads with kubesec and KubeLinter — score sums, CI gates, ignore annotations, what a manifest scan cannot see). Its 7
+  * checkpoints count for Supply Chain Security; the gap link stays on cks-supply-chain. The CKS pool grows by 7.
+  *
++ * v1.8.0 (2026-11-06): Minimize Microservice Vulnerabilities (20%) gets a second drill (cks-sandbox-runtime: sandboxed container
++ * runtimes — RuntimeClass, the containerd handler, scheduling, overhead, gVisor vs a host-kernel bug). Its 7 checkpoints count for
++ * that domain; the gap link stays on cks-pod-security. The CKS pool grows by 7.
++ *
+  * Would Elon be impressed by thirteen free-play drills with no exam pressure while
+  * KodeKloud ships timed mock exams? No — this is the honest pressure layer on top
+  * of the 3D mental model peers still teach as video + terminal.
+@@ -43,7 +47,7 @@
+ })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+   'use strict';
+ 
+-  var VERSION = '1.7.0';
++  var VERSION = '1.8.0';
+   var STORE_KEY = 'il.immersiveExam.v1';
+ 
+   /** CKA-domain sims only. AWS IAM / Multi-AZ and Istio mesh stay on /immersive/ free-play. */
+@@ -111,11 +115,11 @@
+     { domain: 'Cluster Setup', weight: 15, sims: ['cks-cluster-hardening', 'cks-pod-security', 'netpol-isolation'], items: ['cks-pod-security::no-netpol', 'cks-pod-security::deny-all-ingress', 'netpol-isolation', 'cks-cluster-hardening'] },
+     { domain: 'Cluster Hardening', weight: 15, sims: ['cks-pod-security', 'rbac-authz'], items: ['cks-pod-security::rbac-admin', 'rbac-authz'] },
+     { domain: 'System Hardening', weight: 10, sims: ['cks-pod-security', 'cks-runtime-security'], items: ['cks-pod-security::seccomp', 'cks-runtime-security::apparmor-not-loaded', 'cks-runtime-security::apparmor-deny-write'] },
+-    { domain: 'Minimize Microservice Vulnerabilities', weight: 20, sims: ['cks-pod-security'], items: ['cks-pod-security::psa-reject', 'cks-pod-security::no-psa'] },
++    { domain: 'Minimize Microservice Vulnerabilities', weight: 20, sims: ['cks-pod-security', 'cks-sandbox-runtime'], items: ['cks-pod-security::psa-reject', 'cks-pod-security::no-psa', 'cks-sandbox-runtime'] },
+     { domain: 'Supply Chain Security', weight: 20, sims: ['cks-supply-chain', 'cks-static-analysis'], items: ['cks-supply-chain', 'cks-static-analysis'] },
+     { domain: 'Monitoring, Logging & Runtime Security', weight: 20, sims: ['cks-runtime-security', 'cks-pod-security'], items: ['cks-pod-security::audit-off', 'cks-runtime-security'] }
+   ];
+-  var CKS_SIMS = ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'netpol-isolation', 'rbac-authz'];
++  var CKS_SIMS = ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'cks-sandbox-runtime', 'netpol-isolation', 'rbac-authz'];
+   var CKS_OFFICIAL = {};
+   CKS_BLUEPRINT.forEach(function (b) { b.items.forEach(function (k) { CKS_OFFICIAL[k] = b.domain; }); });
+   ANCHOR['cks-pod-security'] = 'cks-pod-security';
+@@ -123,13 +127,14 @@
+   ANCHOR['cks-runtime-security'] = 'cks-runtime-security';
+   ANCHOR['cks-cluster-hardening'] = 'cks-cluster-hardening';
+   ANCHOR['cks-static-analysis'] = 'cks-static-analysis';
++  ANCHOR['cks-sandbox-runtime'] = 'cks-sandbox-runtime';
+   /** Official CKS domain of one checkpoint, or null when the CKS blueprint does not cover it. */
+   function cksDomain(simId, scenarioId) { return CKS_OFFICIAL[simId + '::' + scenarioId] || CKS_OFFICIAL[simId] || null; }
+   var TRACKS = {
+     CKA: { label: 'CKA', sims: CKA_SIMS, blueprint: BLUEPRINT, passPct: 66, count: 10, minutes: 15,
+       honesty: 'Timed mock over in-browser 3D sims (rules engine). Not a live cluster, not killer.sh, not the CNCF CKA.' },
+     CKS: { label: 'CKS', sims: CKS_SIMS, blueprint: CKS_BLUEPRINT, passPct: 67, count: 8, minutes: 12,
+-      honesty: 'Timed CKS mock over in-browser 3D sims (rules engine). Not a live cluster, not killer.sh, not the CNCF CKS. Falco, AppArmor, kube-bench, kubesec and KubeLinter run on a rules engine, not a real kernel, node or scanner.' }
++      honesty: 'Timed CKS mock over in-browser 3D sims (rules engine). Not a live cluster, not killer.sh, not the CNCF CKS. Falco, AppArmor, kube-bench, kubesec, KubeLinter and gVisor run on a rules engine, not a real kernel, node, scanner or sandbox.' }
+   };
+   function trackOf(t) { return TRACKS[String(t || 'CKA').toUpperCase()] ? String(t || 'CKA').toUpperCase() : 'CKA'; }
+ 
+@@ -163,7 +168,7 @@
+       drill: weakest ? { sim: weakest.sims[0], href: '/immersive/#' + (ANCHOR[weakest.sims[0]] || '') } : null,
+       track: tk,
+       honesty: 'Weights are the published CNCF ' + tk + ' domain weights; scores are this device’s answers on in-browser 3D drills — a study signal, not a predicted CNCF exam score.'
+-        + (tk === 'CKS' ? ' Every CKS domain has at least one drill since 2026-11-02; Falco runtime detection and AppArmor are simulated since 2026-11-03, the CIS benchmark (kube-bench) since 2026-11-04, static analysis (kubesec, KubeLinter) since 2026-11-05.' : '')
++        + (tk === 'CKS' ? ' Every CKS domain has at least one drill since 2026-11-02; Falco runtime detection and AppArmor are simulated since 2026-11-03, the CIS benchmark (kube-bench) since 2026-11-04, static analysis (kubesec, KubeLinter) since 2026-11-05, sandboxed runtimes (RuntimeClass, gVisor) since 2026-11-06.' : '')
+     };
+   }
+   /** Official-blueprint view of one graded paper (unanswered items count as incorrect, like the exam). */
+diff --git a/docs/assets/il-immersive-review.js b/docs/assets/il-immersive-review.js
+index 24117da0..978687dc 100644
+--- a/docs/assets/il-immersive-review.js
++++ b/docs/assets/il-immersive-review.js
+@@ -1,5 +1,5 @@
+ /**
+- * IL Immersive Review v1.3.5 (2026-11-05; v1.3.4 2026-11-04; v1.3.3 2026-11-03; v1.3.2 2026-11-02; v1.3.1 2026-10-29; v1.3.0 2026-10-21; v1.0.0 2026-10-13) — adaptive remediation loop for the CKA 3D sims.
++ * IL Immersive Review v1.3.6 (2026-11-06; v1.3.5 2026-11-05; v1.3.4 2026-11-04; v1.3.3 2026-11-03; v1.3.2 2026-11-02; v1.3.1 2026-10-29; v1.3.0 2026-10-21; v1.0.0 2026-10-13) — adaptive remediation loop for the CKA 3D sims.
+  *
+  * Closes the loop the 2026-10-12 exam left open: every exam miss, timeout, and free-play
+  * drill result becomes a spaced-repetition card keyed to the exact predict checkpoint,
+@@ -30,6 +30,7 @@
+  * v1.3.3 (2026-11-03): CLI coach cards from the CKS runtime pack (cks-runtime-security) get "CKS · Runtime security".
+  * v1.3.4 (2026-11-04): CLI coach cards from the CKS CIS-benchmark pack (cks-cluster-hardening) get "CKS · Cluster setup (CIS benchmark)".
+  * v1.3.5 (2026-11-05): CLI coach cards from the CKS static-analysis pack (cks-static-analysis) get "CKS · Supply chain (static analysis)".
++ * v1.3.6 (2026-11-06): CLI coach cards from the CKS sandboxed-runtime pack (cks-sandbox-runtime) get "CKS · Microservice vulnerabilities (sandboxed runtimes)".
+  */
+ (function (root, factory) {
+   var api = factory(root);
+@@ -38,7 +39,7 @@
+ })(typeof globalThis !== 'undefined' ? globalThis : this, function (g) {
+   'use strict';
+ 
+-  var VERSION = '1.3.5';
++  var VERSION = '1.3.6';
+   var STORE_KEY = 'il.immersiveReview.v1';
+   var MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+   /** Box → interval until next due. Box 0 = relearn now; box 1 = 10-minute relearning step. */
+@@ -69,7 +70,7 @@
+ 
+   function key(simId, scenarioId) { return simId + '::' + scenarioId; }
+   /** CLI-lab drills outside the CKA scope still get coach cards, under an honest domain label. */
+-  var CLI_DOMAIN_EXTRA = { 'aws-az-failure': 'AWS SAA-C03 · Resilience', 'cks-pod-security': 'CKS · Workload security', 'cks-supply-chain': 'CKS · Supply chain security', 'cks-runtime-security': 'CKS · Runtime security', 'cks-cluster-hardening': 'CKS · Cluster setup (CIS benchmark)', 'cks-static-analysis': 'CKS · Supply chain (static analysis)' };
++  var CLI_DOMAIN_EXTRA = { 'aws-az-failure': 'AWS SAA-C03 · Resilience', 'cks-pod-security': 'CKS · Workload security', 'cks-supply-chain': 'CKS · Supply chain security', 'cks-runtime-security': 'CKS · Runtime security', 'cks-cluster-hardening': 'CKS · Cluster setup (CIS benchmark)', 'cks-static-analysis': 'CKS · Supply chain (static analysis)', 'cks-sandbox-runtime': 'CKS · Microservice vulnerabilities (sandboxed runtimes)' };
+   function cliScenarioId(taskId, step) { return 'cli:' + taskId + ':' + step; }
+   function parseCli(scenarioId) {
+     var m = /^cli:([a-z0-9-]+):(\d+)$/.exec(String(scenarioId || ''));
+diff --git a/docs/assets/il-immersive-sims.js b/docs/assets/il-immersive-sims.js
+index 95da68d7..f8741e0d 100644
+--- a/docs/assets/il-immersive-sims.js
++++ b/docs/assets/il-immersive-sims.js
+@@ -1,5 +1,5 @@
+ /**
+- * IL Immersive Sims v1.11.0 (2026-11-05; v1.10.0 2026-11-04; v1.9.0 2026-11-03; v1.8.0 2026-11-02; v1.7.0 2026-10-29; v1.6.0 2026-10-23; v1.5.0 2026-10-22; v1.4.0 2026-10-21; v1.3.0 2026-10-19; v1.2.0 2026-10-08; v1.1.0 2026-10-07; v1.0.0 2026-10-06) — interactive state machines that drive authored .glb scenes.
++ * IL Immersive Sims v1.12.0 (2026-11-06; v1.11.0 2026-11-05; v1.10.0 2026-11-04; v1.9.0 2026-11-03; v1.8.0 2026-11-02; v1.7.0 2026-10-29; v1.6.0 2026-10-23; v1.5.0 2026-10-22; v1.4.0 2026-10-21; v1.3.0 2026-10-19; v1.2.0 2026-10-08; v1.1.0 2026-10-07; v1.0.0 2026-10-06) — interactive state machines that drive authored .glb scenes.
+  *
+  * State changes the scene: each sim derives per-node styles (tint / glow / pulse / hide / reveal)
+  * from a small state object using the documented rules (Raft quorum, AWS Multi-AZ failover,
+@@ -64,6 +64,14 @@
+  * root image passes both scanners and fails at the kubelet (CreateContainerConfigError), advise vs failed checks, and a
+  * kubesec "critical" entry under a passing score.
+  *
++ * v1.12.0 (2026-11-06): the sixth CKS drill, cks-sandbox-runtime (Minimize Microservice Vulnerabilities: sandboxed container
++ * runtimes with RuntimeClass and gVisor), on a NEW authored asset cks-sandbox-runtime.glb (kit-v2 + Blender CLI polish): a
++ * RuntimeClass that does not exist is rejected at pod creation (no silent runc fallback), a handler missing from containerd's
++ * config stalls the sandbox (FailedCreatePodSandBox) because nothing in the control plane checks nodes, a RuntimeClass
++ * without scheduling.nodeSelector lets the scheduler pick a node that has no runsc, overhead.podFixed is counted by the
++ * scheduler, a host-kernel bug is an escape under runc but not through gVisor's Sentry, and uname -r / dmesg show which kernel
++ * a pod really got.
++ *
+  * Node naming contract (scripts/author_immersive_glb.py):
+  *   sim-*      hidden unless a rule sets show:true
+  *   *_LOD1     Blender LOD duplicates — players skip them
+@@ -2257,11 +2265,161 @@
+     }
+   };
+ 
++  /* ── CKS: Minimize Microservice Vulnerabilities — sandboxed container runtimes (RuntimeClass + gVisor) — v1.12.0 (2026-11-06) ──
++   * Scene contract (cks-sandbox-runtime.glb, authored 2026-11-06 — the sixth CKS asset): kube-apiserver; runtimeclass card with
++   * rc-selector, rc-overhead (+ sim-rc-missing); deploy-card with field-runtimeclass / field-requests; node-01 with host-kernel,
++   * containerd → handler-runc / handler-runsc (+ sim-no-runtime-n1), sentry + gofer under payments-pod, cpu-capacity (+
++   * sim-overhead-slab, sim-pending-cpu); attacker-poc (+ sim-escape, sim-contained); node-02 (node02-kernel, containerd-n2, no
++   * runsc) with sim-pod-node02 (+ sim-no-runtime-n2); edges edge-syscall-host|sentry, edge-containerd-runc|runsc, edge-api-containerd,
++   * edge-rc-deploy. Rules follow Kubernetes and containerd behaviour: a RuntimeClass (node.k8s.io/v1) maps a name to a CRI handler;
++   * its handler is immutable; the RuntimeClass admission plugin rejects a pod whose class does not exist ("pod rejected:
++   * RuntimeClass \"x\" not found"), merges scheduling.nodeSelector into the pod's nodeSelector and copies overhead.podFixed into
++   * pod.spec.overhead (which the scheduler, ResourceQuota and kubelet add to the requests); the scheduler never checks that a node
++   * has the handler; containerd resolves the handler from /etc/containerd/config.toml, which it reads at start, and answers
++   * `no runtime for "runsc" is configured` otherwise (the kubelet keeps retrying the sandbox). gVisor (runsc) serves the pod's
++   * syscalls in a user-space kernel (the Sentry; files via the Gofer) and reports its own emulated kernel (uname -r 4.4.0), so a
++   * host-kernel bug is no longer reachable through the same syscall path. That reduces attack surface; it is not a proof. */
++  var SB_FREE = 1000, SB_OVERHEAD = 250;
++  function cksSandboxDecide(s) {
++    var req = s.bigReq ? 800 : 600, ovh = s.overhead ? SB_OVERHEAD : 0;
++    var phase, node = 'node01';
++    if (!s.useRC) phase = 'running-runc';
++    else if (!s.rcExists) { phase = 'rejected'; node = null; }
++    else if (s.backoff) { phase = 'backoff'; node = null; }
++    else if (!s.rcSelector) { node = 'node02'; phase = 'sandbox-fail'; }
++    else if (req + ovh > SB_FREE) phase = 'pending-cpu';
++    else if (!s.handlerNode01) phase = 'sandbox-fail';
++    else phase = 'running-gvisor';
++    var sandboxed = phase === 'running-gvisor', runc = phase === 'running-runc';
++    var escape = !!s.kernelBug && runc, contained = !!s.kernelBug && sandboxed;
++    var gaps = [];
++    if (runc) gaps.push('shared host kernel (runc)');
++    if (phase === 'rejected') gaps.push('RuntimeClass "gvisor" not found');
++    if (phase === 'backoff') gaps.push('ReplicaSet controller backing off after FailedCreate');
++    if (phase === 'sandbox-fail') gaps.push('FailedCreatePodSandBox: no runtime for "runsc" is configured on ' + node);
++    if (phase === 'pending-cpu') gaps.push('Insufficient cpu: ' + req + 'm requests + ' + ovh + 'm overhead > ' + SB_FREE + 'm free');
++    if (sandboxed && !s.overhead) gaps.push('RuntimeClass has no overhead: the sandbox\'s own CPU and memory are not accounted');
++    var status = {
++      'running-runc': 'Running (runc · shared host kernel)',
++      'running-gvisor': 'Running (gVisor · runsc on node01)',
++      'backoff': 'no new pod yet: the ReplicaSet controller is backing off after FailedCreate (old pods keep serving; kubectl rollout restart retries now)',
++      'rejected': 'no new pod: ReplicaSet FailedCreate (pod rejected: RuntimeClass "gvisor" not found); old pods keep serving',
++      'sandbox-fail': 'ContainerCreating on ' + node + ' (FailedCreatePodSandBox: no runtime for "runsc" is configured)',
++      'pending-cpu': 'Pending (0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn\'t match Pod\'s node affinity/selector)'
++    }[phase];
++    return { phase: phase, node: node, req: req, overheadCpu: ovh, total: req + ovh, free: SB_FREE, sandboxed: sandboxed, runc: runc, escape: escape, contained: contained,
++      gaps: gaps, podStatus: status, kernel: sandboxed ? '4.4.0' : '6.8.0-45-generic' };
++  }
++  function sbMix(p) { var b = { rcExists: true, handlerNode01: true, cfgRunsc: true, rcSelector: true, useRC: true, overhead: true, bigReq: false, kernelBug: false, rolled: true, backoff: false }; for (var k in p) b[k] = p[k]; return b; }
++  var cksSandboxRuntime = {
++    id: 'cks-sandbox-runtime',
++    title: 'CKS drill: sandboxed container runtimes — RuntimeClass, the containerd handler, scheduling, overhead, and what gVisor does to a host-kernel exploit',
++    cert: 'CKS',
++    glb: '/assets/immersive/cks-sandbox-runtime.glb',
++    initial: sbMix({}),
++    toggles: [
++      { id: 'rcExists', label: 'RuntimeClass gvisor (handler: runsc)', on: 'created', off: 'missing' },
++      { id: 'rcSelector', label: 'RuntimeClass scheduling.nodeSelector', on: 'sandbox.gvisor.dev/runtime=gvisor', off: 'unset' },
++      { id: 'overhead', label: 'RuntimeClass overhead.podFixed', on: 'cpu 250m · memory 120Mi', off: 'unset' },
++      { id: 'handlerNode01', label: 'node01 containerd runtime runsc', on: 'configured + loaded', off: 'not configured' },
++      { id: 'useRC', label: 'Deployment runtimeClassName', on: 'gvisor', off: '(unset → runc)' },
++      { id: 'bigReq', label: 'payments-api resources.requests.cpu', on: '800m', off: '600m' },
++      { id: 'kernelBug', label: 'host-kernel bug reachable by a syscall (lab PoC)', on: 'present', off: 'patched' }
++    ],
++    scenarios: [
++      { id: 'no-runtimeclass', label: 'RuntimeClass missing', set: sbMix({ rcExists: false }),
++        predict: { q: 'The payments-api Deployment template sets runtimeClassName: gvisor, but nobody has created the RuntimeClass gvisor. You kubectl apply the Deployment. What happens?',
++          options: ['The pods start on runc: when the class is unknown the kubelet falls back to the default runtime',
++            'The API server accepts the Deployment and the pod lands on node01, where it sits in ContainerCreating',
++            'The Deployment is accepted, but the ReplicaSet cannot create the new pod: the RuntimeClass admission plugin rejects it (a FailedCreate event: pod rejected: RuntimeClass "gvisor" not found). The old pods keep serving and nothing is scheduled; once the RuntimeClass exists the controller retries with back-off, or kubectl rollout restart makes it immediate'],
++          answer: 2, why: 'Admission looks the RuntimeClass up when a Pod is created. A Deployment is only a template, so applying it succeeds; the ReplicaSet controller then tries to create the pod and is refused, and the reason shows up as a FailedCreate event on the ReplicaSet (kubectl apply -f pod.yaml with the same field fails immediately). There is no silent fallback to runc, which is what you want: a fallback would run a workload you chose to sandbox unsandboxed. Create the RuntimeClass first, then roll the workload.' } },
++      { id: 'no-handler', label: 'containerd has no runsc', set: sbMix({ handlerNode01: false, cfgRunsc: false }),
++        predict: { q: 'RuntimeClass gvisor exists (handler: runsc) and its nodeSelector sends pods to node01, but /etc/containerd/config.toml on node01 has no runsc runtime. What do you see?',
++          options: ['The pod is scheduled to node01 and stays in ContainerCreating. Events: FailedCreatePodSandBox … failed to get sandbox runtime: no runtime for "runsc" is configured. Nothing in the API server or the scheduler checks that a node has the handler',
++            'kubectl apply -f runtimeclass-gvisor.yaml is refused, because the API server asks the nodes whether the handler exists',
++            'The pod runs under runc and the event log records that it fell back'],
++          answer: 0, why: 'RuntimeClass.handler is just a name that the kubelet passes to the CRI runtime. containerd resolves it from its own config at sandbox creation, and answers no runtime for "runsc" is configured when the table is missing. The RuntimeClass object is accepted regardless, because the control plane knows nothing about node-local runtime installs. containerd reads config.toml when it starts, so the fix is: install runsc, add the runtimes.runsc table (runtime_type io.containerd.runsc.v1), systemctl restart containerd. The kubelet keeps retrying the sandbox, so the same pod starts without being re-created.' } },
++      { id: 'no-selector', label: 'No scheduling.nodeSelector', set: sbMix({ rcSelector: false }),
++        predict: { q: 'RuntimeClass gvisor has no scheduling.nodeSelector. node01 has runsc and the label sandbox.gvisor.dev/runtime=gvisor. node02 has neither, and it has more free CPU. Where does the new payments-api pod go, and what happens?',
++          options: ['node01: the scheduler sees runtimeClassName and prefers nodes that can run the handler',
++            'Wherever the scheduler scores best, which is node02. Without scheduling.nodeSelector it has no way to know which nodes can run the handler, so the pod lands on node02 and fails there with FailedCreatePodSandBox: no runtime for "runsc" is configured. Put the nodeSelector (and tolerations, if the sandbox nodes are tainted) on the RuntimeClass',
++            'It stays Pending with "no nodes support runtime runsc"'],
++          answer: 1, why: 'Without a scheduling stanza the cluster is assumed to be homogeneous: every node can run every RuntimeClass. The RuntimeClass admission plugin merges scheduling.nodeSelector into the pod\'s own nodeSelector (and appends the tolerations), which is the only thing that steers sandboxed pods to the nodes that really have runsc. The failure is node-local and looks identical to a missing install, so check which node the pod landed on (kubectl get pods -o wide) before debugging containerd.' } },
++      { id: 'overhead', label: 'Overhead pushes it over', set: sbMix({ bigReq: true }),
++        predict: { q: 'node01 has 1000m CPU unreserved. payments-api now requests 800m, and RuntimeClass gvisor declares overhead.podFixed.cpu: 250m. What does the scheduler do?',
++          options: ['Schedules it: 800m fits in 1000m, and overhead is only a hint for the kubelet',
++            'Moves it to node02, because the nodeSelector is a soft preference',
++            'Leaves it Pending: 0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn\'t match Pod\'s node affinity/selector. The RuntimeClass plugin copies the overhead into pod.spec.overhead, and the scheduler counts requests + overhead = 1050m; the nodeSelector is a hard filter'],
++          answer: 2, why: 'A sandbox is not free: the Sentry, the Gofer and the shim use CPU and memory outside the containers\' own requests. overhead.podFixed makes the scheduler, ResourceQuota and the kubelet\'s pod cgroup all count that cost. Without it the node is silently over-committed by the sandbox on every pod. The fix for this Pending pod is to lower the requests or add capacity, not to remove the overhead. nodeSelector is a hard filter, so node02 is never a candidate.' } },
++      { id: 'runc-kernel-bug', label: 'runc + a host-kernel bug', set: sbMix({ useRC: false, kernelBug: true }),
++        predict: { q: 'payments-api runs under the default runc runtime. A host-kernel vulnerability is reachable through an allowed syscall, and the app is compromised (a lab-only, simulated PoC). What can the attacker reach?',
++          options: ['Only the container: namespaces and cgroups stop kernel bugs',
++            'The host kernel itself. A runc container is a process on node01\'s kernel, filtered only by seccomp and capabilities. A kernel bug reachable through an allowed syscall means root on node01, and with it every other pod on the node and the kubelet\'s credentials. Namespaces isolate names, not the kernel\'s code',
++            'Nothing: seccomp RuntimeDefault blocks every kernel exploit'],
++          answer: 1, why: 'Every runc container shares one kernel. Namespaces and cgroups limit what a process can see and use; seccomp and dropped capabilities shrink which syscalls and kernel paths it can reach, but whatever remains runs in the host kernel\'s own code. That is why multi-tenant clusters, or ones running untrusted code, add a stronger boundary: a user-space kernel (gVisor) or a lightweight VM per pod (Kata Containers). Pod Security restricted and seccomp RuntimeDefault stay worth having, because they cut attack surface before the sandbox.' } },
++      { id: 'gvisor-kernel-bug', label: 'gVisor + the same bug', set: sbMix({ kernelBug: true }),
++        predict: { q: 'The same compromised app and the same kind of host-kernel bug, now with runtimeClassName: gvisor on a healthy node01. What changes?',
++          options: ['The exploit meets the Sentry, a user-space kernel, instead of the host kernel. The Sentry implements the syscall itself and reaches the host through a short, seccomp-filtered list of host syscalls (files through the Gofer), so the host-kernel bug is not reachable down that path and the escape fails. It narrows the attack surface; it does not make a sandbox escape impossible',
++            'Nothing: runsc is only another name for runc',
++            'Admission blocks the pod, because gVisor refuses workloads with a known exploit'],
++          answer: 0, why: 'gVisor does not filter the container\'s syscalls to the host kernel; it answers them. The Sentry is a kernel written in a memory-safe language that runs as an ordinary process, and it talks to the host through a small, fixed set of syscalls that the runsc process is seccomp-restricted to. A bug in an area of the host kernel that the Sentry never calls is out of reach. The price is compatibility (some syscalls and /proc features are missing or emulated) and syscall and file I/O overhead. The sandbox itself can have bugs, so it is one layer, not a replacement for patching.' } },
++      { id: 'fingerprint', label: 'Which kernel am I on?', set: sbMix({}),
++        predict: { q: 'You kubectl exec into the sandboxed payments-api pod and run uname -r and dmesg. node01\'s own kernel is 6.8.0-45-generic. What do you see?',
++          options: ['node01\'s kernel version and its real dmesg: only the process is sandboxed',
++            'uname -r prints 4.4.0 and dmesg prints gVisor\'s own boot messages (they start with "Starting gVisor…"), because the pod talks to the Sentry\'s emulated kernel, not node01\'s. It is the quickest proof of which runtime a pod really got: kubectl get pod shows runtimeClassName whether or not the sandbox started',
++            'Permission denied for both: gVisor hides them from the container'],
++          answer: 1, why: 'Inside a gVisor sandbox the kernel is the Sentry, which reports an emulated kernel version (4.4.0) and prints its own boot log through dmesg. On runc the same commands show the host\'s version and the host\'s ring buffer (when dmesg is allowed at all). So the check for "is this pod really sandboxed" is a command in the pod, not the spec: spec.runtimeClassName is the request, uname -r is the evidence. kubectl get pod -o jsonpath=\'{.spec.runtimeClassName}\' proves only the request.' } },
++      { id: 'heal', label: 'Reset', set: sbMix({}) }
++    ],
++    derive: function (s) {
++      var d = cksSandboxDecide(s), rules = [];
++      var ok = { tint: 'ok', glow: 0.3 };
++      rules.push(rule('^runtimeclass$', s.rcExists ? { tint: 'gold', glow: 0.4 } : { tint: 'deny', glow: 0.6, pulse: true }));
++      rules.push(rule('^sim-rc-missing$', d.phase === 'rejected' ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
++      rules.push(rule('^rc-selector$', s.rcSelector ? ok : { tint: 'warn', glow: 0.5 }));
++      rules.push(rule('^rc-overhead$', s.overhead ? ok : { tint: 'warn', glow: 0.4 }));
++      rules.push(rule('^field-runtimeclass$', s.useRC ? { tint: 'gold', glow: 0.4 } : { tint: 'muted', glow: 0.1 }));
++      rules.push(rule('^field-requests$', s.bigReq ? { tint: 'warn', glow: 0.5 } : ok));
++      rules.push(rule('^(kube-apiserver|containerd|containerd-n2)$', { tint: 'gold', glow: 0.3 }));
++      rules.push(rule('^handler-runc$', d.runc ? { tint: 'ok', glow: 0.5 } : { tint: 'muted', glow: 0.1 }));
++      rules.push(rule('^handler-runsc$', d.phase === 'sandbox-fail' && d.node === 'node01' ? { tint: 'deny', glow: 0.7, pulse: true } : (s.handlerNode01 ? { tint: 'ok', glow: d.sandboxed ? 0.55 : 0.2 } : { tint: 'warn', glow: 0.5 })));
++      rules.push(rule('^sim-no-runtime-n1$', d.phase === 'sandbox-fail' && d.node === 'node01' ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
++      rules.push(rule('^sim-no-runtime-n2$', d.phase === 'sandbox-fail' && d.node === 'node02' ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
++      rules.push(rule('^sim-pod-node02$', d.phase === 'sandbox-fail' && d.node === 'node02' ? { show: true, tint: 'warn', glow: 0.6 } : { hide: true }));
++      rules.push(rule('^sentry$', d.sandboxed ? { tint: 'ok', glow: 0.55 } : { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^gofer$', d.sandboxed ? { tint: 'ok', glow: 0.3 } : { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^payments-pod$', d.escape ? { tint: 'deny', glow: 0.6 } : (d.sandboxed || d.runc ? { tint: 'ok', glow: 0.4 } : { tint: 'muted', glow: 0.1 })));
++      rules.push(rule('^host-kernel$', d.escape ? { tint: 'deny', glow: 0.7, pulse: true } : { tint: 'muted', glow: 0.1 }));
++      rules.push(rule('^node02-kernel$', { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^(node-01|node-02)$', { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^cpu-capacity$', d.phase === 'pending-cpu' ? { tint: 'deny', glow: 0.5 } : { tint: 'muted', glow: 0.2 }));
++      rules.push(rule('^sim-overhead-slab$', s.useRC && s.rcExists && s.overhead && (d.phase === 'pending-cpu' || d.sandboxed) ? { show: true, tint: 'warn', glow: 0.5 } : { hide: true }));
++      rules.push(rule('^sim-pending-cpu$', d.phase === 'pending-cpu' ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
++      rules.push(rule('^attacker-poc$', s.kernelBug ? { tint: 'warn', glow: 0.6, pulse: true } : { tint: 'muted', glow: 0.1 }));
++      rules.push(rule('^sim-escape$', d.escape ? { show: true, tint: 'deny', glow: 0.9, pulse: true } : { hide: true }));
++      rules.push(rule('^sim-contained$', d.contained ? { show: true, tint: 'ok', glow: 0.7 } : { hide: true }));
++      rules.push(rule('^edge-syscall-host$', d.runc ? (s.kernelBug ? { tint: 'deny', glow: 0.6, pulse: true } : { tint: 'ok', glow: 0.4 }) : { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^edge-syscall-sentry$', d.sandboxed ? { tint: 'ok', glow: 0.5 } : { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^edge-containerd-runc$', d.runc ? { tint: 'ok', glow: 0.4 } : { tint: 'muted', glow: 0.05 }));
++      rules.push(rule('^edge-containerd-runsc$', d.sandboxed ? { tint: 'ok', glow: 0.5 } : (d.phase === 'sandbox-fail' ? { tint: 'deny', glow: 0.5 } : { tint: 'muted', glow: 0.05 })));
++      rules.push(rule('^(edge-api-containerd|edge-rc-deploy)$', { tint: 'gold', glow: 0.2 }));
++      var verdict = d.escape ? 'exposed' : (d.gaps.length ? 'degraded' : 'healthy');
++      var cap = [];
++      cap.push('RuntimeClass: ' + (s.rcExists ? 'gvisor → runsc' + (s.rcSelector ? ' · nodeSelector' : ' · no nodeSelector') + (s.overhead ? ' · overhead 250m' : ' · no overhead') : 'missing'));
++      cap.push('node01 containerd: runsc ' + (s.handlerNode01 ? 'loaded' : 'not configured'));
++      cap.push('pod: ' + d.podStatus);
++      if (d.phase === 'running-gvisor' || d.phase === 'running-runc') cap.push('kernel the pod sees: ' + d.kernel);
++      if (d.escape) cap.push('PoC: container escape — host kernel reached');
++      if (d.contained) cap.push('PoC: contained by the Sentry');
++      return { verdict: verdict, metrics: d, caption: cap.join(' · '), rules: rules };
++    }
++  };
++
+   var SIMS = { 'etcd-quorum': etcd, 'aws-az-failure': awsAz, 'iam-eval': iam,
+     'netpol-isolation': netpol, 'rbac-authz': rbac, 'sched-taints': sched, 'hpa-scale': hpa,
+     'storage-csi': storage, 'ingress-routing': ingress, 'gateway-api': gateway, 'config-propagation': config, 'cni-network': cni,
+     'mesh-mtls': mesh, 'control-plane-failure': controlPlane, 'node-troubleshoot': nodeTrouble, 'service-dns': serviceDns,
+-    'cks-pod-security': cksPodSecurity, 'cks-supply-chain': cksSupplyChain, 'cks-runtime-security': cksRuntimeSecurity, 'cks-cluster-hardening': cksClusterHardening, 'cks-static-analysis': cksStaticAnalysis };
++    'cks-pod-security': cksPodSecurity, 'cks-supply-chain': cksSupplyChain, 'cks-runtime-security': cksRuntimeSecurity, 'cks-cluster-hardening': cksClusterHardening, 'cks-static-analysis': cksStaticAnalysis, 'cks-sandbox-runtime': cksSandboxRuntime };
+ 
+   function get(id) { return SIMS[id] || null; }
+   function list() { return Object.keys(SIMS); }
+@@ -2316,7 +2474,7 @@
+   }
+ 
+   return {
+-    VERSION: '1.11.0',
++    VERSION: '1.12.0',
+     TINTS: TINTS,
+     VERDICT_TONE: VERDICT_TONE,
+     verdictTone: verdictTone,
+@@ -2351,6 +2509,7 @@
+     cksRuntimeDecide: cksRuntimeDecide,
+     cksHardenDecide: cksHardenDecide,
+     cksStaticDecide: cksStaticDecide,
++    cksSandboxDecide: cksSandboxDecide,
+     SA_POS: SA_POS,
+     CH_CHECKS: CH_CHECKS,
+     shuffleOrder: shuffleOrder,
+diff --git a/docs/assets/immersive/README.md b/docs/assets/immersive/README.md
+index fdad8890..5b6096f4 100644
+--- a/docs/assets/immersive/README.md
++++ b/docs/assets/immersive/README.md
+@@ -4,9 +4,9 @@ Authored via **Interstitium glTF kit v2** (`scripts/author_immersive_glb.py`) 
+ 
+ Kit-v2: higher-density meshes, chamfer boxes, spheres, pedagogical `extras` on nodes, LOD1 proxy meshes, Interstitium PBR (cyan `#5EEAD4` · gold `#D4A853` · void `#070B16`).
+ 
+-## Blender polish provenance (2026-10-01 · 2026-10-02 · 2026-10-05 · 2026-10-06 · 2026-10-22 · 2026-10-23 · 2026-10-29 · 2026-11-02 · 2026-11-03 · 2026-11-04 · 2026-11-05)
++## Blender polish provenance (2026-10-01 · 2026-10-02 · 2026-10-05 · 2026-10-06 · 2026-10-22 · 2026-10-23 · 2026-10-29 · 2026-11-02 · 2026-11-03 · 2026-11-04 · 2026-11-05 · 2026-11-06)
+ 
+-**Polished via Blender CLI 4.2.3 LTS on 2026-10-01, 2026-10-02, 2026-10-05, 2026-10-06, 2026-10-22, 2026-10-23, 2026-10-29, 2026-11-02, 2026-11-03, 2026-11-04 and 2026-11-05 (America/New_York)** using `scripts/blender_polish_glb.py --all --promote`:
++**Polished via Blender CLI 4.2.3 LTS on 2026-10-01, 2026-10-02, 2026-10-05, 2026-10-06, 2026-10-22, 2026-10-23, 2026-10-29, 2026-11-02, 2026-11-03, 2026-11-04, 2026-11-05 and 2026-11-06 (America/New_York)** using `scripts/blender_polish_glb.py --all --promote`:
+ 
+ - shade smooth + weighted normals
+ - LOD1 decimate duplicates
+@@ -47,6 +47,7 @@ Pixel Streaming client: `/immersive/pixel-stream/` · Runbook: `/ops/PIXEL-STREA
+ | `cks-runtime-security.glb` | **NEW 2026-11-03** third CKS scene — Monitoring, Logging & Runtime Security + AppArmor cutaway: `node01` / `node-kernel` / `syscall-stream` → `edge-kernel-falco` → `falco-ds` (+ `sim-falco-alert`, `sim-falco-blind`) with `falco-rules` → `edge-falco-out` → `falco-alerts`; `apparmor-profile` (+ `sim-apparmor-missing`); `kube-apiserver` → `audit-log` (+ `sim-exec-recorded`); `ns-payments` / `rootfs-layer` / `payments-pod` / `apparmor-shield`; sim-only `sim-attacker-shell`, `sim-rootfs-write`, `sim-write-denied`. Drives the `cks-runtime-security` sim (kit-v2 + Blender CLI 4.2.3 polish on the box, 2026-11-03) |
+ | `cks-cluster-hardening.glb` | **NEW 2026-11-04** fourth CKS scene — Cluster Setup / CIS benchmark cutaway: `cp-node` with `kube-apiserver` + `apiserver-manifest` (+ `sim-profiling-on`), `etcd-db` over `etcd-dir` (+ `sim-etcd-open`), `kubelet` + `kubelet-config` (+ `sim-stale-config`), `authn-gate`, `authz-gate` (`edge-kubelet-sar` to the API server), `port-10250` (+ `sim-kubelet-open`, `sim-kubelet-denied`), `port-10255` (+ `sim-ro-port-open`); `kube-bench` → `bench-report` (+ `sim-bench-fail`, `sim-bench-pass`) wired to each component; `pod-network` / `attacker-pod` (+ `sim-attacker-probe`). Drives the `cks-cluster-hardening` sim (kit-v2 + Blender CLI 4.2.3 polish on the box, 2026-11-04) |
+ | `cks-static-analysis.glb` | **NEW 2026-11-05** fifth CKS scene — Supply Chain Security / static analysis cutaway: `git-repo` with `manifest-file` and its fields `field-privileged`, `field-nonroot`, `field-rootfs`, `field-resources`, `field-secret` (+ `sim-secret-leak`), `field-image`, and the `lint-ignore` annotation tag; `kubesec` → `kubesec-score` (+ `sim-kubesec-critical`), `kube-linter` → `lint-report` (+ `sim-lint-fail`); `ci-pipeline` / `ci-gate` (+ `sim-gate-block`, `sim-gate-bypass`); `kube-apiserver` → `ns-payments` / `payments-pod` over `image-layer` (+ `sim-ccce`, `sim-privileged-flare`). Drives the `cks-static-analysis` sim (kit-v2 + Blender CLI 4.2.3 polish on the box, 2026-11-05) |
++| `cks-sandbox-runtime.glb` | **NEW 2026-11-06** sixth CKS scene — Minimize Microservice Vulnerabilities / sandboxed runtimes cutaway: `kube-apiserver` with the `runtimeclass` card (`rc-selector`, `rc-overhead`, + `sim-rc-missing`) and the `deploy-card` (`field-runtimeclass`, `field-requests`); `node-01` with `containerd` → `handler-runc` / `handler-runsc` (+ `sim-no-runtime-n1`), `sentry` + `gofer` under `payments-pod` over `host-kernel`, `cpu-capacity` (+ `sim-overhead-slab`, `sim-pending-cpu`); `attacker-poc` (+ `sim-escape`, `sim-contained`); `node-02` with `containerd-n2` and no runsc (+ `sim-pod-node02`, `sim-no-runtime-n2`); edges `edge-syscall-host` / `edge-syscall-sentry`. Drives the `cks-sandbox-runtime` sim (kit-v2 + Blender CLI 4.2.3 polish on the box, 2026-11-06) |
+ | `rack-19u.glb` | Three rack frames with bay LEDs (Blender-polished 2026-10-02) |
+ | `hermetic-monas.glb` | Hermetica / Monas lecture (Blender-polished 2026-10-02) |
+ | `sim-superlab.glb` | SuperLab sim (rack + cluster combo) (Blender-polished 2026-10-02) |
+diff --git a/docs/assets/immersive/cks-sandbox-runtime.blender_polish.py b/docs/assets/immersive/cks-sandbox-runtime.blender_polish.py
+new file mode 100644
+index 00000000..5099d143
+--- /dev/null
++++ b/docs/assets/immersive/cks-sandbox-runtime.blender_polish.py
+@@ -0,0 +1,70 @@
++# Auto-generated Interstitium Blender polish sidecar
++# Input: docs/assets/immersive/cks-sandbox-runtime.glb
++# Run on P920 / box with Blender CLI:
++#   blender --background --python cks-sandbox-runtime.blender_polish.py -- cks-sandbox-runtime.glb cks-sandbox-runtime.polished.glb
++
++# Interstitium P920 polish — run inside Blender (--background --python)
++import bpy
++import sys
++from pathlib import Path
++
++argv = sys.argv
++argv = argv[argv.index("--") + 1 :] if "--" in argv else []
++inp = Path(argv[0]) if argv else None
++out = Path(argv[1]) if len(argv) > 1 else (inp.with_suffix(".polished.glb") if inp else None)
++if not inp or not inp.exists():
++    raise SystemExit("missing input glb")
++
++bpy.ops.wm.read_factory_settings(use_empty=True)
++bpy.ops.import_scene.gltf(filepath=str(inp))
++
++for obj in list(bpy.data.objects):
++    if obj.type != "MESH":
++        continue
++    bpy.context.view_layer.objects.active = obj
++    obj.select_set(True)
++    # shade smooth + weighted normals where available
++    try:
++        bpy.ops.object.shade_smooth()
++    except Exception:
++        pass
++    try:
++        bpy.ops.object.modifier_add(type="WEIGHTED_NORMAL")
++        bpy.ops.object.modifier_apply(modifier="WeightedNormal")
++    except Exception:
++        pass
++    # ensure mesh name mirrors pedagogy node
++    if obj.data:
++        obj.data.name = obj.name
++    obj.select_set(False)
++
++# Optional LOD1: duplicate + decimate meshes tagged extras.il.lod != 1 skip
++for obj in list(bpy.data.objects):
++    if obj.type != "MESH":
++        continue
++    if "lod1" in obj.name.lower() or "proxy" in obj.name.lower():
++        continue
++    dup = obj.copy()
++    dup.data = obj.data.copy()
++    dup.name = obj.name + "_LOD1"
++    bpy.context.collection.objects.link(dup)
++    bpy.context.view_layer.objects.active = dup
++    dup.select_set(True)
++    try:
++        bpy.ops.object.modifier_add(type="DECIMATE")
++        mod = dup.modifiers[-1]
++        mod.ratio = 0.35
++        bpy.ops.object.modifier_apply(modifier=mod.name)
++    except Exception:
++        pass
++    dup.select_set(False)
++
++bpy.ops.export_scene.gltf(
++    filepath=str(out),
++    export_format="GLB",
++    export_apply=True,
++    export_normals=True,
++    export_materials="EXPORT",
++    export_extras=True,  # 2026-10-06: keep kit pedagogy extras (labels/kind/simOnly) through polish
++)
++print("polished", out)
+diff --git a/docs/assets/scenes/manifest.json b/docs/assets/scenes/manifest.json
+index 42ec597b..cd7c96fb 100644
+--- a/docs/assets/scenes/manifest.json
++++ b/docs/assets/scenes/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "v": 5,
+-  "updated": "2026-11-05T09:30:00-05:00",
+-  "note": "3D-first curriculum. Kit-v2 authored .glb under /assets/immersive/ (pedagogical nodes, LOD proxies, PBR), Blender CLI 4.2.3 polished + promoted (shade smooth, weighted normals, LOD1 decimate) \u2014 not hand-sculpted. Procedural WebGL fallback only if fetch fails. Unreal via Pixel Streaming client (no live UE host, no fake hosted fleet). v5 (2026-10-06): AWS SAA/CCP spatial scenes + interactive sims (state re-tints/reveals authored nodes; in-browser rules engine, not live infrastructure). Players skip Blender *_LOD1 duplicates. 2026-10-07: +4 interactive CKA sims (NetworkPolicy, RBAC, scheduling, HPA) over the existing Blender-polished glTF; predict options shuffled per attempt. 2026-10-08: +6 interactive drills (storage PV/PVC, Ingress, ConfigMap/Secret propagation, CNI, service-mesh mTLS, control-plane failures) \u2014 every CKA spatial scene is now stateful; keyed answers spread across option positions. 2026-10-22: NEW authored asset node-troubleshoot.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) for the worker-node troubleshooting drill \u2014 the first new .glb since 2026-10-06. 2026-10-23: NEW authored asset service-dns.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) for the Service + DNS troubleshooting drill. 2026-10-29: NEW authored asset cks-pod-security.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the first CKS scene, for the cks-pod-security drill. 2026-11-02: NEW authored asset cks-supply-chain.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the second CKS scene, for the cks-supply-chain drill (Supply Chain Security). 2026-11-03: NEW authored asset cks-runtime-security.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the third CKS scene, for the cks-runtime-security drill (Monitoring, Logging & Runtime Security + AppArmor). 2026-11-04: NEW authored asset cks-cluster-hardening.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the fourth CKS scene, for the cks-cluster-hardening drill (Cluster Setup: CIS benchmark with kube-bench). 2026-11-05: NEW authored asset cks-static-analysis.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the fifth CKS scene, for the cks-static-analysis drill (Supply Chain Security: static analysis of workloads with kubesec and KubeLinter).",
++  "updated": "2026-11-06T09:30:00-05:00",
++  "note": "3D-first curriculum. Kit-v2 authored .glb under /assets/immersive/ (pedagogical nodes, LOD proxies, PBR), Blender CLI 4.2.3 polished + promoted (shade smooth, weighted normals, LOD1 decimate) \u2014 not hand-sculpted. Procedural WebGL fallback only if fetch fails. Unreal via Pixel Streaming client (no live UE host, no fake hosted fleet). v5 (2026-10-06): AWS SAA/CCP spatial scenes + interactive sims (state re-tints/reveals authored nodes; in-browser rules engine, not live infrastructure). Players skip Blender *_LOD1 duplicates. 2026-10-07: +4 interactive CKA sims (NetworkPolicy, RBAC, scheduling, HPA) over the existing Blender-polished glTF; predict options shuffled per attempt. 2026-10-08: +6 interactive drills (storage PV/PVC, Ingress, ConfigMap/Secret propagation, CNI, service-mesh mTLS, control-plane failures) \u2014 every CKA spatial scene is now stateful; keyed answers spread across option positions. 2026-10-22: NEW authored asset node-troubleshoot.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) for the worker-node troubleshooting drill \u2014 the first new .glb since 2026-10-06. 2026-10-23: NEW authored asset service-dns.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) for the Service + DNS troubleshooting drill. 2026-10-29: NEW authored asset cks-pod-security.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the first CKS scene, for the cks-pod-security drill. 2026-11-02: NEW authored asset cks-supply-chain.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the second CKS scene, for the cks-supply-chain drill (Supply Chain Security). 2026-11-03: NEW authored asset cks-runtime-security.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the third CKS scene, for the cks-runtime-security drill (Monitoring, Logging & Runtime Security + AppArmor). 2026-11-04: NEW authored asset cks-cluster-hardening.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the fourth CKS scene, for the cks-cluster-hardening drill (Cluster Setup: CIS benchmark with kube-bench). 2026-11-05: NEW authored asset cks-static-analysis.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the fifth CKS scene, for the cks-static-analysis drill (Supply Chain Security: static analysis of workloads with kubesec and KubeLinter). 2026-11-06: NEW authored asset cks-sandbox-runtime.glb (kit-v2 + Blender CLI 4.2.3 polish on the box) \u2014 the sixth CKS scene, for the cks-sandbox-runtime drill (Minimize Microservice Vulnerabilities: sandboxed container runtimes with RuntimeClass and gVisor).",
+   "engines": [
+     "webgl",
+     "webgpu",
+@@ -337,6 +337,20 @@
+       "gallery": "/immersive/#cks-static-analysis",
+       "sim": "cks-static-analysis",
+       "note": "NEW asset 2026-11-05 (fifth CKS scene): a git repo with the payments-api.yaml manifest card (privileged, runAsNonRoot, readOnlyRootFilesystem, resources, the secret env var, the image tag) and a KubeLinter ignore-check annotation tag; the kubesec scanner with its score gauge and the KubeLinter scanner with its report, wired to a CI gate (set -e vs || true); behind the gate kube-apiserver \u2192 namespace payments \u2192 the payments-api pod over its container image layer. Sim-only Failed-score flare, lint-fail flare, gate barrier, || true bypass flare, literal-secret leak, CreateContainerConfigError marker, privileged flare. Kit-v2 meshes + Blender CLI polish \u2014 not hand-sculpted."
++    },
++    {
++      "id": "cert-cks-sandbox-runtime",
++      "kind": "cert",
++      "gltf": "/assets/immersive/cks-sandbox-runtime.glb",
++      "procedural": true,
++      "scene": "k8s",
++      "frontier": "cks-sandbox-runtime",
++      "cert": "CKS",
++      "polish": "blender-cli",
++      "polishedOn": "2026-11-06",
++      "gallery": "/immersive/#cks-sandbox-runtime",
++      "sim": "cks-sandbox-runtime",
++      "note": "NEW asset 2026-11-06 (sixth CKS scene): kube-apiserver with the RuntimeClass gvisor card (handler runsc, scheduling.nodeSelector, overhead.podFixed) and the payments-api Deployment card (runtimeClassName, CPU request); node01 with containerd and its runc and runsc handlers, the gVisor Sentry and Gofer under the payments pod over the host kernel, and a CPU capacity gauge; node02 with containerd and runc only; a compromised app's syscall stream to the host kernel (runc) or to the Sentry (runsc). Sim-only RuntimeClass-missing flare, no-runtime flares on both nodes, pod ghost on node02, overhead slab, Insufficient-cpu flare, container-escape flare and contained shield. Kit-v2 meshes + Blender CLI polish \u2014 not hand-sculpted."
+     }
+   ],
+   "scaffolds": {
+@@ -386,7 +400,7 @@
+   },
+   "sims": {
+     "runtime": "/assets/il-immersive-sims.js",
+-    "player": "/assets/il-immersive-3d.js (v1.12.0, data-il-sim; options shuffled per attempt; WebXR entry + in-headset world-space predict HUD; in-scene CLI lab (20 packs; host-aware prompt for ssh sessions) + Lab Muse task coach + coach-driven CLI review cards + optional voice-to-command; drills mount without a 3D render under reduced motion / no WebGL)",
++    "player": "/assets/il-immersive-3d.js (v1.12.0, data-il-sim; options shuffled per attempt; WebXR entry + in-headset world-space predict HUD; in-scene CLI lab (21 packs; host-aware prompt for ssh sessions) + Lab Muse task coach + coach-driven CLI review cards + optional voice-to-command; drills mount without a 3D render under reduced motion / no WebGL)",
+     "list": [
+       "etcd-quorum",
+       "aws-az-failure",
+@@ -408,7 +422,8 @@
+       "cks-supply-chain",
+       "cks-runtime-security",
+       "cks-cluster-hardening",
+-      "cks-static-analysis"
++      "cks-static-analysis",
++      "cks-sandbox-runtime"
+     ],
+     "predictThenReveal": true,
+     "analytics": [
+@@ -417,12 +432,12 @@
+     ],
+     "storage": "localStorage il.immersiveSims.v1 (device only)",
+     "honesty": "Rules engine over authored glTF. No live cluster, AWS account, or hosted fleet.",
+-    "runtime_version": "1.11.0",
++    "runtime_version": "1.12.0",
+     "exam": {
+       "runtime": "/assets/il-immersive-exam.js",
+       "boot": "/assets/il-immersive-exam-boot.js",
+       "path": "/immersive/exam/",
+-      "version": "1.7.0",
++      "version": "1.8.0",
+       "defaults": {
+         "count": 10,
+         "minutes": 15,
+@@ -446,13 +461,13 @@
+       "cks": {
+         "since": "2026-10-29",
+         "track": "CKS",
+-        "pool": "cks-pod-security (7) + cks-supply-chain (7, since 2026-11-02) + cks-runtime-security (7, since 2026-11-03) + cks-cluster-hardening (7, since 2026-11-04) + cks-static-analysis (7, since 2026-11-05) + netpol-isolation + rbac-authz checkpoints, each mapped to one official CKS domain per checkpoint (ILImmersiveExam.CKS_BLUEPRINT / cksDomain)",
++        "pool": "cks-pod-security (7) + cks-supply-chain (7, since 2026-11-02) + cks-runtime-security (7, since 2026-11-03) + cks-cluster-hardening (7, since 2026-11-04) + cks-static-analysis (7, since 2026-11-05) + cks-sandbox-runtime (7, since 2026-11-06) + netpol-isolation + rbac-authz checkpoints, each mapped to one official CKS domain per checkpoint (ILImmersiveExam.CKS_BLUEPRINT / cksDomain)",
+         "defaults": {
+           "count": 8,
+           "minutes": 12,
+           "passPct": 67
+         },
+-        "blueprint": "6 official CNCF CKS domains with cncf/curriculum CKS v1.34 weights; one item per covered domain first; since 2026-11-02 every domain has a drill (Supply Chain Security \u2192 cks-supply-chain), so a clean paper reports 100% coverage; since 2026-11-03 Monitoring, Logging & Runtime Security links to cks-runtime-security and its two AppArmor checkpoints count for System Hardening; since 2026-11-04 Cluster Setup links to cks-cluster-hardening (CIS benchmark / kube-bench); since 2026-11-05 Supply Chain Security also draws from cks-static-analysis (kubesec / KubeLinter); its gap link stays on cks-supply-chain",
++        "blueprint": "6 official CNCF CKS domains with cncf/curriculum CKS v1.34 weights; one item per covered domain first; since 2026-11-02 every domain has a drill (Supply Chain Security \u2192 cks-supply-chain), so a clean paper reports 100% coverage; since 2026-11-03 Monitoring, Logging & Runtime Security links to cks-runtime-security and its two AppArmor checkpoints count for System Hardening; since 2026-11-04 Cluster Setup links to cks-cluster-hardening (CIS benchmark / kube-bench); since 2026-11-05 Supply Chain Security also draws from cks-static-analysis (kubesec / KubeLinter); its gap link stays on cks-supply-chain; since 2026-11-06 Minimize Microservice Vulnerabilities also draws from cks-sandbox-runtime (RuntimeClass / gVisor); its gap link stays on cks-pod-security",
+         "honesty": "Timed CKS mock over in-browser 3D sims (rules engine). Not a live cluster, not killer.sh, not the CNCF CKS. A study signal, not a predicted CNCF score."
+       }
+     },
+@@ -507,7 +522,7 @@
+     "cli": {
+       "since": "2026-10-16",
+       "runtime": "/assets/il-immersive-cli.js",
+-      "version": "1.11.0",
++      "version": "1.12.0",
+       "player": "il-immersive-3d.js v1.12.0 (free-play stages; CLI review cards re-open one task step on /immersive/review/; never on the graded /immersive/exam/)",
+       "packs": [
+         {
+@@ -686,6 +701,15 @@
+             "image-user"
+           ],
+           "since": "2026-11-05"
++        },
++        {
++          "sim": "cks-sandbox-runtime",
++          "tasks": [
++            "create-runtimeclass",
++            "node-handler",
++            "blast-radius"
++          ],
++          "since": "2026-11-06"
+         }
+       ],
+       "syntax": [
+@@ -714,7 +738,8 @@
+         "kubectl get deployment payments-api -n payments -o wide; kubectl get pods -n payments; cat Dockerfile | ci/build.sh | allowed-registries.yaml | verify-images.yaml | payments-api-digest.yaml | payments-api-dockerio.yaml | sbom.cdx.json; sed -i on ci/build.sh (add --exit-code 1) and the Dockerfile runtime FROM line; ./ci/build.sh (build \u2192 trivy \u2192 SBOM \u2192 push \u2192 cosign sign/attest under set -e); trivy image [--severity CRITICAL] [--exit-code 1] [--ignore-unfixed] IMAGE; trivy image --format cyclonedx --output sbom.cdx.json IMAGE; trivy sbom sbom.cdx.json; grep [-i] PATTERN sbom.cdx.json; cosign verify|sign|attest|verify-attestation --key cosign.pub|cosign.key [--type cyclonedx --predicate sbom.cdx.json] IMAGE; kubectl apply -f allowed-registries.yaml|verify-images.yaml|payments-api-digest.yaml|payments-api-dockerio.yaml; kubectl get validatingadmissionpolicies|validatingadmissionpolicybindings|clusterpolicies; kubectl set image deployment/payments-api api=IMAGE -n payments; kubectl rollout restart deployment payments-api -n payments",
+         "kubectl get pods -n falco|payments; kubectl logs -n falco ds/falco; cat|sed -i on /etc/falco/falco_rules.local.yaml (enabled: true|false); cat /etc/apparmor.d/k8s-deny-write; aa-status; apparmor_parser [-q] [-r] /etc/apparmor.d/k8s-deny-write; kubectl apply -f payments-api-apparmor.yaml|payments-api-readonly.yaml; kubectl describe pod -n payments (CreateContainerError); kubectl exec -n payments deploy/payments-api -- ls /usr/local/bin | touch PATH; grep pods/exec /var/log/kubernetes/audit/audit.log",
+         "kube-bench run --targets master|node [--check 1.1.11,1.2.15,4.2.1,4.2.2,4.2.4]; curl -sk [-H \"Authorization: Bearer $TOKEN\"] https://localhost:10250/pods; curl -s http://localhost:10255/pods; cat [-n] /var/lib/kubelet/config.yaml | /etc/kubernetes/manifests/kube-apiserver.yaml; sed -i ['NUMs/a/b/' | 's/mode: AlwaysAllow/mode: Webhook/' | 's/readOnlyPort: 10255/readOnlyPort: 0/'] /var/lib/kubelet/config.yaml; sed -i 's/--profiling=true/--profiling=false/' on the kube-apiserver manifest; grep profiling; systemctl restart|status kubelet; systemctl daemon-reload; stat -c %a | ls -ld /var/lib/etcd; chmod 700 /var/lib/etcd",
+-        "ls; cat [-n] payments-api.yaml | ci/lint.sh | .kube-linter.yaml; grep [-n] [-A N] PATTERN payments-api.yaml; kubesec scan payments-api.yaml; kube-linter lint [--config .kube-linter.yaml] payments-api.yaml; sed [-i] ['s/a/b/[g]' | '/pat/d' | -e \u2026] payments-api.yaml | ci/lint.sh; ./ci/lint.sh | sh ci/lint.sh; kubectl apply -f payments-api.yaml; kubectl get pods -n payments; kubectl describe pod -n payments [-l app=payments-api]"
++        "ls; cat [-n] payments-api.yaml | ci/lint.sh | .kube-linter.yaml; grep [-n] [-A N] PATTERN payments-api.yaml; kubesec scan payments-api.yaml; kube-linter lint [--config .kube-linter.yaml] payments-api.yaml; sed [-i] ['s/a/b/[g]' | '/pat/d' | -e \u2026] payments-api.yaml | ci/lint.sh; ./ci/lint.sh | sh ci/lint.sh; kubectl apply -f payments-api.yaml; kubectl get pods -n payments; kubectl describe pod -n payments [-l app=payments-api]",
++        "kubectl get|describe runtimeclass [gvisor]; kubectl apply -f (lab files: runtimeclass-gvisor.yaml, runtimeclass-gvisor-bare.yaml, payments-api.yaml, payments-api-gvisor.yaml, payments-api-gvisor-big.yaml); kubectl rollout restart deployment payments-api -n payments; kubectl get pods -n payments [-o wide]; kubectl describe pod -n payments [-l app=payments-api]; kubectl get events -n payments; cat /etc/containerd/config.toml; sed -i ['/runsc/s/^#//' | 's/^#//'] /etc/containerd/config.toml; systemctl restart|status containerd; uname -r; kubectl exec -n payments deploy/payments-api -- uname -r | dmesg | /lab/kernel-bug-poc"
+       ],
+       "verify": "Killercoda-style tasks: goal \u2192 ordered steps (event steps must follow the previous event step; state steps are checked live) \u2192 complete",
+       "ux": [
+@@ -769,7 +794,8 @@
+       "supplyChainNote": "CKS supply-chain pack (2026-11-02) drives cks-supply-chain on the NEW authored cks-supply-chain.glb. The ValidatingAdmissionPolicy denial follows the documented \"ValidatingAdmissionPolicy '\u2026' with binding '\u2026' denied request\" format; trivy tables, the CycloneDX SBOM, cosign verify/attest output and the Kyverno-style verifyImages denial are computed from sim state and labelled representative, not byte-identical. Only CRITICAL findings are modelled (CVE-2023-45853 in zlib1g on a debian:bookworm base). No registry, no CI runner, no real trivy, cosign, Rekor or Kyverno, no clock.",
+       "runtimeNote": "CKS runtime pack (2026-11-03) drives cks-runtime-security on the NEW authored cks-runtime-security.glb. The lab box is node01 with an admin kubeconfig (a real worker would not have one). Falco output, the lab rule \"Shell in container\" (a custom local rule with no tty requirement, not Falco's default \"Terminal shell in container\"), aa-status, apparmor_parser, CreateContainerError events, touch errors (Permission denied vs Read-only file system) and the audit.k8s.io/v1 pods/exec event are computed from sim state and labelled representative, not byte-identical. No live cluster, no real Falco, kernel, eBPF probe or AppArmor, no clock: Falco's rules reload and the kubelet's retry after the profile loads are explained, not waited for.",
+       "hardeningNote": "CKS CIS-benchmark pack (2026-11-04) drives cks-cluster-hardening on the NEW authored cks-cluster-hardening.glb. The lab box is the controlplane node of a kubeadm cluster, which also runs a kubelet, so both kube-bench targets apply there. kube-bench output uses the check ids and texts of aquasecurity/kube-bench cfg/cis-1.12 (1.1.11, 1.2.15, 4.2.1, 4.2.2, 4.2.4 \u2014 4.2.4 is Manual, so it reports WARN) trimmed to those five checks; kubelet responses (PodList / Forbidden (user=\u2026, verb=get, resource=nodes, subresource=proxy) / Unauthorized), curl errors, stat, systemctl and the config files are computed from sim state and labelled representative, not byte-identical. A sed pattern that would also flip webhook token authentication is refused with an explanation. No live cluster, no real kube-bench, kubelet, etcd or systemd, no clock: the kubelet restart and the static-pod re-creation are explained, not waited for.",
+-      "staticAnalysisNote": "CKS static-analysis pack (2026-11-05) drives cks-static-analysis on the NEW authored cks-static-analysis.glb. The lab box is a CI runner checkout of the payments repo with an admin kubeconfig for namespace payments. kubesec output follows the controlplaneio/kubesec v2 JSON report (object, valid, fileName, message, score, scoring.critical/passed/advise; rule ids, points and reasons, selectors dropped, advise trimmed to the modelled rules; exit 2 when a score is \u2264 0); KubeLinter output follows its report template (\u2026 (check: \u2026, remediation: \u2026), Error: found N lint errors, exit 1), restricted by the lab .kube-linter.yaml (doNotAutoAddDefaults + 8 included checks). payments-api:latest is a lab image with no USER (root) and 1.4.2 a distroless build with USER 65532. Pods, events and CI output are computed from sim state and labelled representative, not byte-identical. No live cluster, no real kubesec, KubeLinter, CI runner or kubelet, no clock."
++      "staticAnalysisNote": "CKS static-analysis pack (2026-11-05) drives cks-static-analysis on the NEW authored cks-static-analysis.glb. The lab box is a CI runner checkout of the payments repo with an admin kubeconfig for namespace payments. kubesec output follows the controlplaneio/kubesec v2 JSON report (object, valid, fileName, message, score, scoring.critical/passed/advise; rule ids, points and reasons, selectors dropped, advise trimmed to the modelled rules; exit 2 when a score is \u2264 0); KubeLinter output follows its report template (\u2026 (check: \u2026, remediation: \u2026), Error: found N lint errors, exit 1), restricted by the lab .kube-linter.yaml (doNotAutoAddDefaults + 8 included checks). payments-api:latest is a lab image with no USER (root) and 1.4.2 a distroless build with USER 65532. Pods, events and CI output are computed from sim state and labelled representative, not byte-identical. No live cluster, no real kubesec, KubeLinter, CI runner or kubelet, no clock.",
++      "sandboxRuntimeNote": "CKS sandboxed-runtime pack (2026-11-06) drives cks-sandbox-runtime on the NEW authored cks-sandbox-runtime.glb. The lab box is node01 (labelled sandbox.gvisor.dev/runtime=gvisor) with an admin kubeconfig and root; node02 has no runsc and more free CPU. kubectl output, the RuntimeClass admission rejection (pod rejected: RuntimeClass \"gvisor\" not found), the scheduler's FailedScheduling and containerd's FailedCreatePodSandBox (no runtime for \"runsc\" is configured) follow the real message formats; uname -r (gVisor's emulated 4.4.0) and dmesg inside the pod are computed from sim state and labelled representative, not byte-identical. The kernel-bug PoC (/lab/kernel-bug-poc) is a simulation with no exploit code. No live cluster, no real containerd, runsc or kernel, no clock: the kubelet's sandbox retry and the ReplicaSet back-off are explained, not waited for."
+     }
+   },
+   "aws_coverage": {
+@@ -790,28 +816,30 @@
+       "cks-supply-chain",
+       "cks-runtime-security",
+       "cks-cluster-hardening",
+-      "cks-static-analysis"
++      "cks-static-analysis",
++      "cks-sandbox-runtime"
+     ],
+     "interactive": [
+       "cks-pod-security",
+       "cks-supply-chain",
+       "cks-runtime-security",
+       "cks-cluster-hardening",
+-      "cks-static-analysis"
++      "cks-static-analysis",
++      "cks-sandbox-runtime"
+     ],
+     "curriculum": "cncf/curriculum CKS v1.34: Cluster Setup 15% \u00b7 Cluster Hardening 15% \u00b7 System Hardening 10% \u00b7 Minimize Microservice Vulnerabilities 20% \u00b7 Supply Chain Security 20% \u00b7 Monitoring, Logging and Runtime Security 20%",
+     "covered": {
+       "Cluster Setup": "NetworkPolicy default-deny / allow (cks-pod-security + netpol-isolation); CIS benchmark with kube-bench: kubelet anonymous auth, AlwaysAllow vs Webhook, read-only port, restart after a config edit, etcd data dir permissions, API server profiling (cks-cluster-hardening)",
+       "Cluster Hardening": "RBAC least privilege for ServiceAccounts (cks-pod-security + rbac-authz)",
+       "System Hardening": "seccomp RuntimeDefault vs Unconfined (cks-pod-security); AppArmor Localhost profiles: load with apparmor_parser, CreateContainerError when missing, deny-write (cks-runtime-security)",
+-      "Minimize Microservice Vulnerabilities": "Pod Security Standards / Admission (restricted)",
++      "Minimize Microservice Vulnerabilities": "Pod Security Standards / Admission (restricted); sandboxed container runtimes: RuntimeClass (handler, scheduling.nodeSelector, overhead.podFixed), the containerd handler, FailedCreatePodSandBox, a host-kernel bug under runc vs gVisor, uname -r / dmesg as evidence (cks-sandbox-runtime)",
+       "Monitoring, Logging & Runtime Security": "API server audit policy + log backend (cks-pod-security); Falco runtime detection, rule overrides, immutable containers (readOnlyRootFilesystem), audit vs runtime visibility (cks-runtime-security)",
+       "Supply Chain Security": "allowed registries (ValidatingAdmissionPolicy), Trivy scan gate + minimal base image, CycloneDX SBOM, cosign signing + admission signature verification, digest pinning (cks-supply-chain); static analysis of user workloads with kubesec and KubeLinter: score sums and exit codes, CI gates vs || true, ignore-check annotations, literal secrets vs secretKeyRef, runAsNonRoot over a root image (cks-static-analysis)"
+     },
+     "notCovered": [
+       "keyless (Sigstore OIDC) signing; static analysis beyond the 8 modelled KubeLinter checks and the kubesec rules in this manifest (Dockerfile linting such as hadolint, Helm/Kustomize rendering, custom KubeLinter templates, kubesec as an admission webhook)",
++      "Kata Containers (a VM per pod) and gVisor beyond the modelled behaviour (platform choice ptrace/KVM, syscall compatibility gaps, performance cost, runsc flags); RuntimeClass on managed clouds (GKE Sandbox)",
+       "Ingress TLS / node metadata protection",
+-      "sandboxed runtimes (gVisor / Kata)",
+       "Cilium pod-to-pod encryption",
+       "Falco rule authoring beyond one lab rule, Falcosidekick / alert routing, Tetragon / Tracee",
+       "kube-bench checks beyond the five modelled (file ownership/permissions of manifests and PKI, controller-manager and scheduler flags, kubelet TLS / rotation)"
+@@ -820,6 +848,6 @@
+     "liveUnrealHost": false,
+     "muskVerdict": "Closer/NO until live UE host + hosted fleet exist",
+     "examMode": true,
+-    "updated": "2026-11-05"
++    "updated": "2026-11-06"
+   }
+ }
+diff --git a/docs/curriculum-os/labs.json b/docs/curriculum-os/labs.json
+index 569e802e..1c65c1d6 100644
+--- a/docs/curriculum-os/labs.json
++++ b/docs/curriculum-os/labs.json
+@@ -1,6 +1,6 @@
+ {
+   "version": 1,
+-  "updated": "2026-11-05T09:30:00-05:00",
++  "updated": "2026-11-06T09:30:00-05:00",
+   "items": [
+     {
+       "id": "lab-superlab-sim",
+@@ -543,6 +543,28 @@
+         "sim": "cks-static-analysis"
+       },
+       "gltf": "/assets/immersive/cks-static-analysis.glb"
++    },
++    {
++      "id": "lab-sim-cks-sandbox-runtime",
++      "name": "CKS Microservice Vulnerabilities Drill: sandboxed container runtimes \u2014 RuntimeClass, the containerd handler, scheduling, overhead, gVisor vs a host-kernel bug (interactive 3D)",
++      "slug": "lab-sim-cks-sandbox-runtime",
++      "lang": "EN",
++      "publishStatus": "published",
++      "kind": "sim",
++      "trackSlug": "k8s-cka-exceed",
++      "summary": "Sixth CKS drill: Minimize Microservice Vulnerabilities (20% of the CKS), sandboxed container runtimes. Covered: a RuntimeClass that does not exist is rejected when the ReplicaSet creates the pod (no silent runc fallback), a handler missing from containerd's config stalls the sandbox with FailedCreatePodSandBox because nothing in the control plane checks nodes, a RuntimeClass without scheduling.nodeSelector lets the scheduler pick a node that has no runsc, overhead.podFixed is counted by the scheduler, a host-kernel bug is a container escape under runc but not through gVisor's Sentry, and uname -r / dmesg inside the pod show which kernel it really got. Runs on a new authored glTF, with a 3-task simulated CLI lab (kubectl get|describe runtimeclass, apply -f, rollout restart, get pods -o wide / describe pod / get events, containerd config.toml with sed -i and systemctl restart containerd, uname -r and dmesg in the pod) and the timed CKS paper. Rules engine; no live cluster, real containerd, runsc or kernel.",
++      "surfaceUrl": "/immersive/#cks-sandbox-runtime",
++      "immersive": {
++        "mode": "3d-first",
++        "engine": "gltf",
++        "asset": "/assets/immersive/cks-sandbox-runtime.glb",
++        "captions": true,
++        "fallback": "reduced-motion",
++        "webgpu": true,
++        "frontier": "cks-sandbox-runtime",
++        "sim": "cks-sandbox-runtime"
++      },
++      "gltf": "/assets/immersive/cks-sandbox-runtime.glb"
+     }
+   ]
+ }
+diff --git a/docs/curriculum-os/mirror.json b/docs/curriculum-os/mirror.json
+index a895069a..be739016 100644
+--- a/docs/curriculum-os/mirror.json
++++ b/docs/curriculum-os/mirror.json
+@@ -1,6 +1,6 @@
+ {
+   "version": 1,
+-  "updated": "2026-11-05T09:30:00-05:00",
++  "updated": "2026-11-06T09:30:00-05:00",
+   "musk_rule": "Would Elon be impressed by my mediocrity? If mediocrity would impress nobody \u2014 REPLACE and ship.",
+   "law": "Notion = Curriculum OS SoT. Runtime = Interstitium immersive 3d-first (Unreal/Blender/Godot/glTF + Lab Muse). NEVER Notion embeds as 3D runtime.",
+   "notion": {
+@@ -698,6 +698,28 @@
+         "sim": "cks-static-analysis"
+       },
+       "gltf": "/assets/immersive/cks-static-analysis.glb"
++    },
++    {
++      "id": "lab-sim-cks-sandbox-runtime",
++      "name": "CKS Microservice Vulnerabilities Drill: sandboxed container runtimes \u2014 RuntimeClass, the containerd handler, scheduling, overhead, gVisor vs a host-kernel bug (interactive 3D)",
++      "slug": "lab-sim-cks-sandbox-runtime",
++      "lang": "EN",
++      "publishStatus": "published",
++      "kind": "sim",
++      "trackSlug": "k8s-cka-exceed",
++      "summary": "Sixth CKS drill: Minimize Microservice Vulnerabilities (20% of the CKS), sandboxed container runtimes. Covered: a RuntimeClass that does not exist is rejected when the ReplicaSet creates the pod (no silent runc fallback), a handler missing from containerd's config stalls the sandbox with FailedCreatePodSandBox because nothing in the control plane checks nodes, a RuntimeClass without scheduling.nodeSelector lets the scheduler pick a node that has no runsc, overhead.podFixed is counted by the scheduler, a host-kernel bug is a container escape under runc but not through gVisor's Sentry, and uname -r / dmesg inside the pod show which kernel it really got. Runs on a new authored glTF, with a 3-task simulated CLI lab (kubectl get|describe runtimeclass, apply -f, rollout restart, get pods -o wide / describe pod / get events, containerd config.toml with sed -i and systemctl restart containerd, uname -r and dmesg in the pod) and the timed CKS paper. Rules engine; no live cluster, real containerd, runsc or kernel.",
++      "surfaceUrl": "/immersive/#cks-sandbox-runtime",
++      "immersive": {
++        "mode": "3d-first",
++        "engine": "gltf",
++        "asset": "/assets/immersive/cks-sandbox-runtime.glb",
++        "captions": true,
++        "fallback": "reduced-motion",
++        "webgpu": true,
++        "frontier": "cks-sandbox-runtime",
++        "sim": "cks-sandbox-runtime"
++      },
++      "gltf": "/assets/immersive/cks-sandbox-runtime.glb"
+     }
+   ],
+   "certs": [
+diff --git a/docs/immersive/exam/index.html b/docs/immersive/exam/index.html
+index 95e5fe01..8f93d59f 100644
+--- a/docs/immersive/exam/index.html
++++ b/docs/immersive/exam/index.html
+@@ -64,7 +64,7 @@ if("caches" in window){caches.keys().then(function(ks){for(var i=0;i<ks.length;i
+     <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-muted">
+       <li>Pool: <span data-il-exam-pool>?</span> CKA predict checkpoints across 13 drills (etcd · control plane · worker node · Service &amp; DNS · scheduling · HPA · storage · config · RBAC · NetworkPolicy · CNI · Ingress · Gateway API), scored against the 5 official CNCF CKA domains.</li>
+       <li>Default: 10 questions · 15:00 · pass bar 66% (self-set; not CNCF’s cut score).</li>
+-      <li><strong class="text-paper">CKS paper</strong> (since 2026-10-29): <span data-il-exam-pool-cks>?</span> checkpoints from the CKS workload-security, supply-chain (added 2026-11-02) runtime-security (added 2026-11-03: Falco, AppArmor, immutable containers), cluster-setup (added 2026-11-04: CIS benchmark with kube-bench) and static-analysis (added 2026-11-05: kubesec, KubeLinter) drills plus the NetworkPolicy and RBAC drills · 8 questions · 12:00 · pass bar 67% (self-set). It is scored against the 6 official CNCF CKS domains, and every domain now has a drill. Falco, AppArmor, kube-bench, kubesec and KubeLinter run on a rules engine, not on real nodes or scanners.</li>
++      <li><strong class="text-paper">CKS paper</strong> (since 2026-10-29): <span data-il-exam-pool-cks>?</span> checkpoints from the CKS workload-security, supply-chain (added 2026-11-02) runtime-security (added 2026-11-03: Falco, AppArmor, immutable containers), cluster-setup (added 2026-11-04: CIS benchmark with kube-bench), static-analysis (added 2026-11-05: kubesec, KubeLinter) and sandboxed-runtime (added 2026-11-06: RuntimeClass, gVisor) drills plus the NetworkPolicy and RBAC drills · 8 questions · 12:00 · pass bar 67% (self-set). It is scored against the 6 official CNCF CKS domains, and every domain now has a drill. Falco, AppArmor, kube-bench, kubesec, KubeLinter and gVisor run on a rules engine, not on real nodes, scanners or sandboxes.</li>
+       <li>One 3D scene at a time. Free-play toggles stay hidden so the clock owns the room.</li>
+     </ul>
+     <div class="mt-5 flex flex-wrap gap-3">
+diff --git a/docs/immersive/index.html b/docs/immersive/index.html
+index b5b85780..8154d755 100644
+--- a/docs/immersive/index.html
++++ b/docs/immersive/index.html
+@@ -274,6 +274,15 @@ if("caches" in window){caches.keys().then(function(ks){for(var i=0;i<ks.length;i
+       data-immersive='{"mode":"3d-first","engine":"three","asset":"/assets/immersive/cks-static-analysis.glb","webgpu":true,"frontier":"cks-static-analysis","sim":"cks-static-analysis"}'></div>
+   </section>
+ 
++  <section class="mt-12 rounded-xl border border-gold/30 bg-ink/40 p-6" id="cks-sandbox-runtime">
++    <p class="font-mono text-[0.62rem] uppercase tracking-[0.22em] text-gold">CKS track · Minimize Microservice Vulnerabilities (20% of the CKS) · sandboxed container runtimes</p>
++    <h2 class="mt-2 font-display text-xl text-gold">CKS sandboxed runtimes: RuntimeClass · gVisor · the containerd handler · overhead · a host-kernel bug (new 3D asset, 2026-11-06)</h2>
++    <p class="mt-2 text-sm text-muted">The sixth drill on the CKS track, on a new authored scene, <code translate="no" class="text-cyan">cks-sandbox-runtime.glb</code>. The API server holds the <code translate="no">gvisor</code> RuntimeClass card (handler <code translate="no">runsc</code>, node selector, overhead) and the <code translate="no">payments-api</code> Deployment card. Node01 runs containerd with a runc and a runsc handler, and under the pod sits the gVisor Sentry, a user-space kernel, over the host kernel. Node02 has runc only. A compromised app's syscall stream goes to the host kernel or to the Sentry. Built with the glTF kit and polished with the Blender CLI, not hand-sculpted. <strong class="text-paper">Interactive:</strong> 7 predict-then-reveal checkpoints. A Deployment that names a RuntimeClass that does not exist is accepted, but the ReplicaSet cannot create the pod (no silent fallback to runc). A handler missing from containerd's config leaves the pod in ContainerCreating, because nothing in the control plane checks nodes. A RuntimeClass without <code translate="no">scheduling.nodeSelector</code> lets the scheduler pick a node with no runsc. <code translate="no">overhead.podFixed</code> is counted by the scheduler, so an 800m pod stays Pending on a node with 1000m free. A host-kernel bug is a container escape under runc and is not reachable down gVisor's path. <code translate="no">uname -r</code> and <code translate="no">dmesg</code> show which kernel a pod really got. The <strong class="text-paper">CLI lab</strong> has three typed tasks. First, apply a Deployment that names the class before it exists, read the FailedCreate event, create the RuntimeClass, roll the Deployment and check <code translate="no">uname -r</code>. Second, read FailedCreatePodSandBox, uncomment the runsc table in <code translate="no">/etc/containerd/config.toml</code>, restart containerd and watch the same pod start. Third, run a lab-only PoC that escapes under runc, add the selector and overhead to the RuntimeClass, hit Insufficient cpu with the 800m variant, then run the PoC again under gVisor. The <a class="text-cyan" href="/immersive/exam/#il-exam-lobby">timed CKS paper</a> draws from this drill too. The shell is simulated and runs on a rules engine, and the PoC is a simulation with no exploit code. There is no live cluster, no real containerd, runsc or kernel, and no clock.</p>
++    <div class="mt-4" data-il-immersive data-kind="cert" data-title="CKS sandboxed runtimes (RuntimeClass, gVisor)" data-il-scene="k8s" data-il-sim="cks-sandbox-runtime"
++      data-gltf="/assets/immersive/cks-sandbox-runtime.glb"
++      data-immersive='{"mode":"3d-first","engine":"three","asset":"/assets/immersive/cks-sandbox-runtime.glb","webgpu":true,"frontier":"cks-sandbox-runtime","sim":"cks-sandbox-runtime"}'></div>
++  </section>
++
+   <section class="mt-12 rounded-xl border border-paper/15 bg-ink/40 p-6" id="cka-scheduling">
+     <h2 class="font-display text-xl">CKA scheduling: affinity · taints · tolerations (3D exceed)</h2>
+     <p class="mt-2 text-sm text-muted">Authored <code translate="no" class="text-cyan">scheduling-affinity.glb</code> — kube-scheduler (filter → score → bind), three nodes with label badges + taint hexes, a pod bound by <code translate="no" class="text-cyan">nodeAffinity</code>, a pod bound by <code translate="no" class="text-cyan">tolerations</code>, and a <strong class="text-paper">Pending</strong> pod with its FailedScheduling event. Blender CLI polished 2026-10-05. <strong class="text-paper">Interactive (2026-10-07):</strong> label, taint/untaint, cordon and drop tolerations — the scheduler’s filter result re-binds pods in the scene.</p>
+diff --git a/docs/ops/IMMERSIVE-3D.md b/docs/ops/IMMERSIVE-3D.md
+index b80c2101..592878c4 100644
+--- a/docs/ops/IMMERSIVE-3D.md
++++ b/docs/ops/IMMERSIVE-3D.md
+@@ -27,6 +27,7 @@
+ | `cks-runtime-security.glb` (NEW asset) + `il-immersive-sims.js` v1.9.0 + `il-immersive-cli.js` v1.9.0 + `il-immersive-exam.js` v1.5.0 + `il-immersive-review.js` v1.3.3 (2026-11-03) | **CKS track part 3 — Monitoring, Logging & Runtime Security (20%) + AppArmor.** New kit-v2 `.glb` with a Blender CLI polish (node kernel syscall stream → Falco DaemonSet pod → local rules → alerts; AppArmor profile in the kernel; kube-apiserver → audit log; payments-api in its AppArmor shield over the container rootfs). The `cks-runtime-security` drill (`/immersive/#cks-runtime-security`) has 7 predict checkpoints: an app-exploit shell makes no API request (audit is blind), Falco detects but does not block, a disabled rule in `falco_rules.local.yaml` silences a Running Falco, a Localhost AppArmor profile not loaded on the node stalls the rollout (CreateContainerError, old pods keep serving), AppArmor deny-write = Permission denied, `readOnlyRootFilesystem` = Read-only file system (emptyDir for /tmp), and the audit log records `pods/exec` but not the commands typed. The CLI pack has 3 tasks / 16 steps (falco-detect · apparmor · contain): `kubectl logs -n falco ds/falco`, `sed -i` on the rules override, `aa-status`, `apparmor_parser -q`, `kubectl exec … -- touch`, `grep pods/exec` on the audit log, `kubectl apply -f payments-api-readonly.yaml`. On the CKS paper, Monitoring now links to this drill and the two AppArmor checkpoints count for System Hardening (pool 22 → 29). Now 18 packs / 56 tasks / 293 steps. The shell is **simulated**: no live cluster, no real Falco, kernel, eBPF probe or AppArmor; not killer.sh and not a CNCF score. |
+ | `cks-cluster-hardening.glb` (NEW asset) + `il-immersive-sims.js` v1.10.0 + `il-immersive-cli.js` v1.10.0 + `il-immersive-exam.js` v1.6.0 + `il-immersive-review.js` v1.3.4 (2026-11-04) | **CKS track part 4 — Cluster Setup (15%): the CIS benchmark with kube-bench.** New kit-v2 `.glb` with a Blender CLI polish (controlplane: kube-apiserver + static-pod manifest, etcd over /var/lib/etcd, kubelet + config.yaml with authn / authz gates, :10250 and :10255; kube-bench scanner + report; compromised pod probing both ports). The `cks-cluster-hardening` drill (`/immersive/#cks-cluster-hardening`) has 7 predict checkpoints: anonymous + AlwaysAllow = PodList (and /exec) for anyone, Webhook turns system:anonymous into 403, the read-only port leaks pods and kube-bench only WARNs (4.2.4 is Manual), kube-bench PASSes an edited config.yaml the kubelet has not reloaded (restart, then curl), etcd data dir 755 (1.1.11), API server --profiling (1.2.15; the static pod is re-created on save), and a ServiceAccount token under AlwaysAllow. The CLI pack has 3 tasks / 18 steps (kubelet-auth · control-plane · readonly-port): `kube-bench run --targets node|master [--check …]` (cis-1.12 ids, trimmed to 5 checks), `curl` to :10250 / :10255, a line-addressed `sed -i` on config.yaml (an unaddressed pattern that would also flip webhook token authn is refused and explained), `systemctl restart kubelet`, `stat` / `chmod 700 /var/lib/etcd`, `sed -i` on the API server manifest. On the CKS paper, Cluster Setup now links to this drill (pool 29 → 36). Now 19 packs / 59 tasks / 311 steps. The shell is **simulated**: no live cluster, no real kube-bench, kubelet, etcd or systemd; not killer.sh and not a CNCF score. |
+ | `cks-static-analysis.glb` (NEW asset) + `il-immersive-sims.js` v1.11.0 + `il-immersive-cli.js` v1.11.0 + `il-immersive-exam.js` v1.7.0 + `il-immersive-review.js` v1.3.5 (2026-11-05) | **CKS track part 5 — Supply Chain Security (20%): static analysis of user workloads with kubesec and KubeLinter.** New kit-v2 `.glb` with a Blender CLI polish (repo + manifest card with its security fields, secret, image tag and an ignore-check annotation; kubesec + score gauge and KubeLinter + report wired to a CI gate; kube-apiserver → namespace payments → pod over its image layer). The `cks-static-analysis` drill (`/immersive/#cks-static-analysis`) has 7 predict checkpoints: kubesec sums rule points (privileged -30 → "Failed with a score of -24 points", exit 2), `|| true` makes any scan advisory, kubesec cannot see a literal secret (and scores secretKeyRef env at -5) while KubeLinter `env-var-secret` can, an ignore-check annotation silences one check (privilege-escalation-container still fails), runAsNonRoot over a root `:latest` image passes both scanners and fails at the kubelet (CreateContainerConfigError), kubesec advice vs KubeLinter `unset-*-requirements`, and a kubesec critical entry under a passing score. The CLI pack has 3 tasks / 20 steps (kubesec-gate · kube-linter · image-user): `kubesec scan`, `kube-linter lint --config .kube-linter.yaml`, `sed -i` (s/// and /pat/d) on the manifest and `ci/lint.sh`, `./ci/lint.sh`, `kubectl apply -f`, `kubectl get pods` / `describe pod`. On the CKS paper, the 7 checkpoints count for Supply Chain Security (pool 36 → 43; the gap link stays on cks-supply-chain). Now 20 packs / 62 tasks / 331 steps. The shell is **simulated**: no live cluster, no real kubesec, KubeLinter, CI runner or kubelet; not killer.sh and not a CNCF score. |
++| `cks-sandbox-runtime.glb` (NEW asset) + `il-immersive-sims.js` v1.12.0 + `il-immersive-cli.js` v1.12.0 + `il-immersive-exam.js` v1.8.0 + `il-immersive-review.js` v1.3.6 (2026-11-06) | **CKS track part 6 — Minimize Microservice Vulnerabilities (20%): sandboxed container runtimes (RuntimeClass + gVisor).** New kit-v2 `.glb` with a Blender CLI polish (API server with the RuntimeClass and Deployment cards; node01 with containerd's runc and runsc handlers, the gVisor Sentry and Gofer under the pod over the host kernel, a CPU gauge; node02 with runc only; a syscall stream to the host kernel or the Sentry). The `cks-sandbox-runtime` drill (`/immersive/#cks-sandbox-runtime`) has 7 predict checkpoints: a missing RuntimeClass is rejected at pod creation (FailedCreate, no silent runc fallback), a handler missing from containerd's config stalls the sandbox (FailedCreatePodSandBox: no runtime for "runsc" is configured), no `scheduling.nodeSelector` lets the scheduler pick a node without runsc, `overhead.podFixed` makes an 800m pod unschedulable on 1000m free (Insufficient cpu), a host-kernel bug is a container escape under runc, gVisor's Sentry serves the syscall in user space so the same bug is not reachable (attack surface reduced, not eliminated), and `uname -r` 4.4.0 / `dmesg` "Starting gVisor…" prove which kernel a pod got. The CLI pack has 3 tasks / 22 steps (create-runtimeclass · node-handler · blast-radius): `kubectl get|describe runtimeclass`, `kubectl apply -f` (RuntimeClass and Deployment lab files), `kubectl rollout restart`, `kubectl get pods -o wide` / `describe pod` / `get events`, `sed -i '/runsc/s/^#//'` on `/etc/containerd/config.toml`, `systemctl restart containerd`, `uname -r` / `dmesg` / a lab-only PoC inside the pod (simulated, no exploit code). On the CKS paper, the 7 checkpoints count for Minimize Microservice Vulnerabilities (pool 43 → 50; the gap link stays on cks-pod-security). Now 21 packs / 65 tasks / 353 steps. The shell is **simulated**: no live cluster, no real containerd, runsc or kernel; not killer.sh and not a CNCF score. |
+ | `il-immersive-3d.js` v1.4.0 | `data-il-sim` panel; per-node tint/glow/pulse/reveal eased each frame; **skips `*_LOD1` / `lod1-*`** (no more double draw / z-fight / proxy slabs through scenes); **lazy WebGL contexts** (create near viewport, `WEBGL_lose_context` when off-screen — /immersive/ had hit Chromium's 16-context cap); boot waits for `ILSceneKit` (pages that loaded the kit after the player silently fell back to procedural — e.g. `/learn/`). |
+ | `il-scene-kit.js` v1.4.0 | `parseGlb` returns owning node `name`, `extras`, `lod` per mesh. |
+ | `il-immersive.js` v1.1.0 | `data-kind` hosts with an authored `.glb` delegate to the curriculum player (they previously drew a procedural pedestal while the badge said “Three/glTF”). |
+diff --git a/docs/ops/MUSK-BAR-RECURSIVE.md b/docs/ops/MUSK-BAR-RECURSIVE.md
+index 1e7a4eea..59e4a4a6 100644
+--- a/docs/ops/MUSK-BAR-RECURSIVE.md
++++ b/docs/ops/MUSK-BAR-RECURSIVE.md
+@@ -1,8 +1,44 @@
+ # Musk bar — recursive scorecard
+ 
+-_Last updated: 2026-11-05 ~morning EST (America/New_York)._  
++_Last updated: 2026-11-06 ~morning EST (America/New_York)._  
+ _Live:_ https://interstitiumlabs.dev
+ 
++## Verdict — 2026-11-06 Musk-bar pass
++
++| Checkpoint | Impressed? | Why |
++|---|:---:|---|
++| Recursive question | Asked | Would Elon be impressed by THIS mediocrity? **"Sandboxed runtimes (gVisor / Kata)" was still on our CKS notCovered list**, although the CKS curriculum names it under Minimize Microservice Vulnerabilities (20%, the same weight as Supply Chain), and our only evidence for that domain was Pod Security Admission. |
++| After this ship | **Closer / still NO** | **CKS track, part 6 (sandboxed runtimes).** A new Blender-polished `cks-sandbox-runtime.glb`. A 7-checkpoint predict/reveal drill: a missing RuntimeClass is rejected when the ReplicaSet creates the pod (no silent runc fallback), a handler missing from containerd's config stalls the sandbox (FailedCreatePodSandBox) because the control plane never checks nodes, no `scheduling.nodeSelector` lets the scheduler pick a node without runsc, `overhead.podFixed` makes an 800m pod unschedulable on 1000m free, a host-kernel bug is an escape under runc and is not reachable down gVisor's path, and `uname -r` 4.4.0 / `dmesg` prove which kernel a pod got. A 3-task / 22-step typed CLI pack. On the CKS paper, the checkpoints count for Minimize Microservice Vulnerabilities (pool 43 → 50). |
++| Fake YES risk | Rejected | Still a **simulated shell** over the rules engine: no real containerd, runsc, kernel or exploit (the PoC prints a scripted result and contains no exploit code), no live cluster and no hosted fleet. gVisor is modelled at the level of "a user-space kernel answers the syscalls"; platform choice (ptrace / KVM), syscall compatibility gaps and the performance cost are not. Kata Containers (a VM per pod) is named but not modelled. The score is a study signal, not a CNCF prediction. |
++
++**Musk YES? NO — Closer.** The blockers are unchanged: **(B) a live UE Pixel Streaming host** and **(C) a hosted lab fleet / real cluster sandbox**. Next cheapest wins:
++- a CKS hands-on paper (the Troubleshooting-paper pattern over the six CKS packs) plus a CKS queue in `/immersive/review/`
++- Kata Containers as a second handler on the same scene (VM-per-pod, needs KVM on the node) and the GKE-Sandbox-style managed-cloud variant
++- keyless (Sigstore OIDC) signing and Dockerfile static analysis (hadolint), the remaining Supply Chain gaps
++- syncing the Notion Labs rows for the six CKS drills (Notion untouched by these passes)
++
++## Competitor benchmark (2026-11-06)
++
++| Competitor | CKS sandboxed-runtime offer | Interstitium after this pass |
++|---|---|---|
++| KodeKloud | CKS course lecture and lab on container sandboxing (gVisor, Kata) on a real environment | 1 authored 3D drill + 3 typed tasks + domain-weighted paper; simulated shell, not a real VM |
++| killer.sh / Killercoda | RuntimeClass / gVisor scenarios on real clusters in the CKS simulator | no real runsc, but a 3D view of API server → RuntimeClass → containerd handler → Sentry vs host kernel, including the failures that are node-local (handler, label, overhead) |
++| A Cloud Guru / Pluralsight | CKS video path covering sandboxed runtimes | predict-before-reveal on an authored scene instead of video |
++
++_Competitor rows summarise their public course outlines as of this pass; they were not re-verified against a live product this run._
++
++## Shipped this pass (2026-11-06)
++
++1. `cks-sandbox-runtime.glb` (kit-v2 authoring, Blender CLI 4.2.3 polish) + `il-immersive-sims.js` v1.12.0: the `cksSandboxRuntime` sim (7 scenarios + heal), `cksSandboxDecide`.
++2. `il-immersive-cli.js` v1.12.0: the sandboxed-runtime pack (create-runtimeclass 7 · node-handler 7 · blast-radius 8), COACH tips with glTF focus for all 22 steps, spoken "runtime class" / "g visor" / "container d".
++3. `il-immersive-exam.js` v1.8.0: Minimize Microservice Vulnerabilities also draws from `cks-sandbox-runtime` (gap link stays on `cks-pod-security`), CKS pool 43 → 50. `il-immersive-review.js` v1.3.6 labels the sandboxed-runtime CLI cards.
++4. Tests: unit 251 → 261 (`immersive-cks-sandbox-runtime.test.js`); browser 65 → 68 (sim predict for cks-sandbox-runtime, node-handler typed end-to-end, toggles; CKS pool ≥ 50; reduced-motion terminals 20 → 21).
++
++---
++
++_Prior pass archived below (2026-11-05)._
++
++
+ ## Verdict — 2026-11-05 Musk-bar pass
+ 
+ | Checkpoint | Impressed? | Why |
+diff --git a/scripts/author_immersive_glb.py b/scripts/author_immersive_glb.py
+index 0343c0bd..6764c4dd 100755
+--- a/scripts/author_immersive_glb.py
++++ b/scripts/author_immersive_glb.py
+@@ -2152,6 +2152,118 @@ def scene_cks_static_analysis() -> list:
+     return parts
+ 
+ 
++def scene_cks_sandbox_runtime() -> list:
++    """CKS Minimize Microservice Vulnerabilities — sandboxed container runtimes (RuntimeClass + gVisor/runsc) cutaway.
++    kube-apiserver with the RuntimeClass card (handler runsc, scheduling.nodeSelector, overhead.podFixed) and the
++    Deployment card (runtimeClassName); node01 with containerd (runc and runsc handlers), the gVisor Sentry (a user-space
++    kernel) and Gofer under the payments pod, over the host kernel, plus a CPU capacity gauge; node02 with containerd and
++    only runc. A syscall stream from the pod goes to the host kernel (runc) or the Sentry (runsc). sim-* parts are revealed
++    only by the rules engine. Added 2026-11-06 (sixth CKS asset)."""
++    parts = []
++    ped = {"il": {"role": "pedagogy", "topic": "cks-sandbox-runtime", "cert": "CKS", "domain": "minimize-microservice-vulnerabilities"}}
++    floor = MeshBuilder()
++    floor.add_box(0.2, -0.9, 0, 7.6, 0.08, 4.2)
++    parts.append((floor, MAT_VOID, "sr-floor", {**ped, "label": "Sandboxed runtimes (CKS cutaway)"}))
++    # Control plane + objects (left)
++    api = MeshBuilder()
++    api.add_cylinder(-3.0, -0.45, -1.3, 0.28, 0.6, 28)
++    parts.append((api, MAT_GOLD, "kube-apiserver", {**ped, "label": "kube-apiserver (RuntimeClass admission controller)", "kind": "Component"}))
++    rc = MeshBuilder()
++    rc.add_chamfer_box(-2.8, -0.2, -0.1, 1.1, 1.0, 0.05, 0.02)
++    parts.append((rc, MAT_PAPER, "runtimeclass", {**ped, "label": "RuntimeClass gvisor (handler: runsc; cluster-scoped; handler is immutable)", "kind": "RuntimeClass"}))
++    sel = MeshBuilder()
++    sel.add_chamfer_box(-2.8, 0.1, -0.06, 0.9, 0.14, 0.03, 0.01)
++    parts.append((sel, MAT_MUTED, "rc-selector", {**ped, "label": "scheduling.nodeSelector: sandbox.gvisor.dev/runtime=gvisor", "kind": "Field"}))
++    ovh = MeshBuilder()
++    ovh.add_chamfer_box(-2.8, -0.1, -0.06, 0.9, 0.14, 0.03, 0.01)
++    parts.append((ovh, MAT_MUTED, "rc-overhead", {**ped, "label": "overhead.podFixed: cpu 250m, memory 120Mi (added to every pod's requests)", "kind": "Field"}))
++    miss = MeshBuilder()
++    miss.add_sphere(-2.15, 0.25, -0.05, 0.12, 10, 12)
++    parts.append((miss, MAT_DENY, "sim-rc-missing", {**ped, "label": "pod rejected: RuntimeClass \"gvisor\" not found", "simOnly": True}))
++    dep = MeshBuilder()
++    dep.add_chamfer_box(-2.8, -0.2, 1.4, 1.1, 0.9, 0.05, 0.02)
++    parts.append((dep, MAT_PAPER, "deploy-card", {**ped, "label": "Deployment payments-api", "kind": "Deployment"}))
++    frc = MeshBuilder()
++    frc.add_chamfer_box(-2.8, 0.1, 1.44, 0.9, 0.14, 0.03, 0.01)
++    parts.append((frc, MAT_MUTED, "field-runtimeclass", {**ped, "label": "spec.template.spec.runtimeClassName: gvisor (immutable on a running pod; roll the Deployment)", "kind": "Field"}))
++    freq = MeshBuilder()
++    freq.add_chamfer_box(-2.8, -0.12, 1.44, 0.9, 0.14, 0.03, 0.01)
++    parts.append((freq, MAT_MUTED, "field-requests", {**ped, "label": "resources.requests.cpu (600m, or 800m in the big variant)", "kind": "Field"}))
++    # node01
++    n1 = MeshBuilder()
++    n1.add_chamfer_box(0.2, -0.82, -0.3, 3.2, 0.08, 3.0, 0.03)
++    parts.append((n1, MAT_INK, "node-01", {**ped, "label": "node01 (labelled sandbox.gvisor.dev/runtime=gvisor; 1000m CPU free)", "kind": "Node"}))
++    hk = MeshBuilder()
++    hk.add_chamfer_box(0.4, -0.7, 0.2, 2.5, 0.12, 1.6, 0.03)
++    parts.append((hk, MAT_VOID, "host-kernel", {**ped, "label": "node01 host Linux kernel (one kernel shared by every runc container)", "kind": "Kernel"}))
++    ct = MeshBuilder()
++    ct.add_cylinder(-0.9, -0.45, -1.3, 0.22, 0.5, 24)
++    parts.append((ct, MAT_GOLD, "containerd", {**ped, "label": "containerd (/etc/containerd/config.toml: runtimes.runc, runtimes.runsc; restart to load)", "kind": "Runtime"}))
++    hr = MeshBuilder()
++    hr.add_chamfer_box(-0.2, -0.5, -1.3, 0.5, 0.4, 0.4, 0.04)
++    parts.append((hr, MAT_CYAN, "handler-runc", {**ped, "label": "handler runc (io.containerd.runc.v2): syscalls go straight to the host kernel", "kind": "Handler"}))
++    hs = MeshBuilder()
++    hs.add_chamfer_box(0.5, -0.5, -1.3, 0.5, 0.4, 0.4, 0.04)
++    parts.append((hs, MAT_SHIELD, "handler-runsc", {**ped, "label": "handler runsc (io.containerd.runsc.v1): gVisor", "kind": "Handler"}))
++    nrt = MeshBuilder()
++    nrt.add_sphere(0.5, -0.1, -1.3, 0.12, 10, 12)
++    parts.append((nrt, MAT_DENY, "sim-no-runtime-n1", {**ped, "label": "FailedCreatePodSandBox: no runtime for \"runsc\" is configured (node01)", "simOnly": True}))
++    sentry = MeshBuilder()
++    sentry.add_chamfer_box(0.9, -0.38, 0.3, 1.2, 0.5, 1.2, 0.06)
++    parts.append((sentry, MAT_SHIELD, "sentry", {**ped, "label": "gVisor Sentry: a user-space kernel that serves the pod's syscalls (uname -r: 4.4.0)", "kind": "Sandbox"}))
++    gofer = MeshBuilder()
++    gofer.add_chamfer_box(1.75, -0.5, 0.3, 0.3, 0.3, 0.5, 0.03)
++    parts.append((gofer, MAT_MUTED, "gofer", {**ped, "label": "Gofer: mediates the pod's file access", "kind": "Sandbox"}))
++    pod = MeshBuilder()
++    pod.add_sphere(0.9, 0.0, 0.3, 0.3, 14, 16)
++    parts.append((pod, MAT_CYAN, "payments-pod", {**ped, "label": "payments-api pod", "kind": "Pod"}))
++    cap = MeshBuilder()
++    cap.add_chamfer_box(-0.9, -0.55, 0.9, 0.3, 0.28, 0.3, 0.03)
++    parts.append((cap, MAT_MUTED, "cpu-capacity", {**ped, "label": "node01 allocatable CPU left: 1000m", "kind": "Capacity"}))
++    ovs = MeshBuilder()
++    ovs.add_chamfer_box(-0.9, -0.3, 0.9, 0.3, 0.14, 0.3, 0.02)
++    parts.append((ovs, MAT_TAINT, "sim-overhead-slab", {**ped, "label": "RuntimeClass overhead (250m) counted on top of the pod requests", "simOnly": True}))
++    pcpu = MeshBuilder()
++    pcpu.add_sphere(-0.9, 0.0, 0.9, 0.13, 10, 12)
++    parts.append((pcpu, MAT_DENY, "sim-pending-cpu", {**ped, "label": "Pending: 1 Insufficient cpu (requests + overhead > free)", "simOnly": True}))
++    # attacker syscall + outcomes
++    poc = MeshBuilder()
++    poc.add_chamfer_box(0.9, 0.45, 0.3, 0.2, 0.12, 0.2, 0.02)
++    parts.append((poc, MAT_TAINT, "attacker-poc", {**ped, "label": "compromised app running a host-kernel exploit PoC (lab-only, simulated)", "kind": "Attacker"}))
++    esc = MeshBuilder()
++    esc.add_sphere(0.4, -0.55, 0.2, 0.34, 12, 14)
++    parts.append((esc, MAT_DENY, "sim-escape", {**ped, "label": "container escape: the exploit reached the host kernel (root on node01, every neighbour pod exposed)", "simOnly": True}))
++    cont = MeshBuilder()
++    cont.add_chamfer_box(0.9, -0.1, 0.3, 1.3, 0.04, 1.3, 0.03)
++    parts.append((cont, MAT_SHIELD, "sim-contained", {**ped, "label": "contained: the Sentry served the syscall; the host kernel never saw that path", "simOnly": True}))
++    _edge(parts, (0.9, -0.2, 0.25), (0.4, -0.62, 0.2), "edge-syscall-host", MAT_LED, ped, "runc: syscalls → host kernel", 0.03, 0.06)
++    _edge(parts, (0.9, 0.0, 0.3), (0.9, -0.3, 0.3), "edge-syscall-sentry", MAT_LED, ped, "runsc: syscalls → Sentry", 0.03, 0.06)
++    _edge(parts, (-0.2, -0.45, -1.1), (-0.1, -0.2, 0.0), "edge-containerd-runc", MAT_LED, ped, "containerd → runc shim", 0.03, 0.06)
++    _edge(parts, (0.1, -0.45, -1.1), (0.7, -0.2, 0.0), "edge-containerd-runsc", MAT_LED, ped, "containerd → runsc shim", 0.03, 0.06)
++    _edge(parts, (-2.75, -0.45, -1.2), (-1.1, -0.45, -1.3), "edge-api-containerd", MAT_LED, ped, "kubelet → containerd (CRI): RuntimeClass handler name", 0.03, 0.06)
++    _edge(parts, (-2.8, -0.2, 0.15), (-2.8, -0.2, 1.1), "edge-rc-deploy", MAT_LED, ped, "runtimeClassName → RuntimeClass", 0.03, 0.06)
++    # node02
++    n2 = MeshBuilder()
++    n2.add_chamfer_box(3.4, -0.82, 0.0, 1.5, 0.08, 2.4, 0.03)
++    parts.append((n2, MAT_INK, "node-02", {**ped, "label": "node02 (no runsc installed, no gVisor label; emptier, so the scheduler likes it)", "kind": "Node"}))
++    k2 = MeshBuilder()
++    k2.add_chamfer_box(3.4, -0.7, 0.3, 1.2, 0.12, 1.0, 0.03)
++    parts.append((k2, MAT_VOID, "node02-kernel", {**ped, "label": "node02 host kernel", "kind": "Kernel"}))
++    ct2 = MeshBuilder()
++    ct2.add_cylinder(3.4, -0.45, -0.7, 0.18, 0.4, 24)
++    parts.append((ct2, MAT_GOLD, "containerd-n2", {**ped, "label": "containerd on node02: runc only", "kind": "Runtime"}))
++    ghost = MeshBuilder()
++    ghost.add_sphere(3.4, -0.2, 0.3, 0.26, 12, 14)
++    parts.append((ghost, MAT_MUTED, "sim-pod-node02", {**ped, "label": "payments-api pod scheduled to node02 (no label required: the scheduler never checks handlers)", "simOnly": True}))
++    nrt2 = MeshBuilder()
++    nrt2.add_sphere(3.4, 0.2, 0.3, 0.12, 10, 12)
++    parts.append((nrt2, MAT_DENY, "sim-no-runtime-n2", {**ped, "label": "FailedCreatePodSandBox: no runtime for \"runsc\" is configured (node02)", "simOnly": True}))
++    lod = MeshBuilder()
++    lod.add_box(0.2, -0.75, 0, 7.0, 0.12, 3.8)
++    parts.append((lod, MAT_VOID, "lod1-sandbox-proxy", {"il": {"lod": 1, "role": "lod-proxy"}}))
++    return parts
++
++
+ SCENES = {
+     "lecture-k8s-control-plane.glb": scene_k8s_control_plane,
+     "cert-cka.glb": scene_cert_cka,
+@@ -2179,6 +2291,7 @@ SCENES = {
+     "cks-runtime-security.glb": scene_cks_runtime_security,
+     "cks-cluster-hardening.glb": scene_cks_cluster_hardening,
+     "cks-static-analysis.glb": scene_cks_static_analysis,
++    "cks-sandbox-runtime.glb": scene_cks_sandbox_runtime,
+ }
+ 
+ 
+diff --git a/scripts/test-immersive-browser.mjs b/scripts/test-immersive-browser.mjs
+index 8203e4d4..6082d3ea 100644
+--- a/scripts/test-immersive-browser.mjs
++++ b/scripts/test-immersive-browser.mjs
+@@ -1,4 +1,4 @@
+-/** Immersive 3D browser check (2026-10-06; +4 CKA sims & shuffled options 2026-10-07; +6 CKA drills, keyed answers by index 2026-10-08; +remediation loop 2026-10-13; +WebXR entry 2026-10-14; +in-headset world HUD 2026-10-15; +in-scene CLI lab 2026-10-16; +Lab Muse coach, reduced-motion drills, verdict tones 2026-10-19; +Gateway API drill, ConfigMap/Secret CLI pack, CKA blueprint score 2026-10-21; +hands-on Troubleshooting paper 2026-10-28; +CKS track: new authored cks-pod-security.glb drill, CLI pack, timed CKS paper 2026-10-29; +CKS supply chain: new authored cks-supply-chain.glb drill, CLI pack, CKS paper at 6/6 domains 2026-11-02; +CKS runtime security: new authored cks-runtime-security.glb drill (Falco, AppArmor, immutable containers), CLI pack 2026-11-03; +CKS cluster setup: new authored cks-cluster-hardening.glb drill (CIS benchmark / kube-bench), CLI pack 2026-11-04; +CKS static analysis: new authored cks-static-analysis.glb drill (kubesec, KubeLinter, CI gate), CLI pack 2026-11-05): authored .glb really renders, LOD1 skipped, sims change the scene.
++/** Immersive 3D browser check (2026-10-06; +4 CKA sims & shuffled options 2026-10-07; +6 CKA drills, keyed answers by index 2026-10-08; +remediation loop 2026-10-13; +WebXR entry 2026-10-14; +in-headset world HUD 2026-10-15; +in-scene CLI lab 2026-10-16; +Lab Muse coach, reduced-motion drills, verdict tones 2026-10-19; +Gateway API drill, ConfigMap/Secret CLI pack, CKA blueprint score 2026-10-21; +hands-on Troubleshooting paper 2026-10-28; +CKS track: new authored cks-pod-security.glb drill, CLI pack, timed CKS paper 2026-10-29; +CKS supply chain: new authored cks-supply-chain.glb drill, CLI pack, CKS paper at 6/6 domains 2026-11-02; +CKS runtime security: new authored cks-runtime-security.glb drill (Falco, AppArmor, immutable containers), CLI pack 2026-11-03; +CKS cluster setup: new authored cks-cluster-hardening.glb drill (CIS benchmark / kube-bench), CLI pack 2026-11-04; +CKS static analysis: new authored cks-static-analysis.glb drill (kubesec, KubeLinter, CI gate), CLI pack 2026-11-05; +CKS sandboxed runtimes: new authored cks-sandbox-runtime.glb drill (RuntimeClass, gVisor, containerd handler, overhead), CLI pack 2026-11-06): authored .glb really renders, LOD1 skipped, sims change the scene.
+  * npm run test:immersive:browser   — disposable headless Chromium, local static server, no network writes.
+  */
+ import assert from 'node:assert/strict';
+@@ -79,7 +79,7 @@ await check('/immersive/: every authored-glb stage renders authored meshes; WebG
+ for (const [sim, scenario, expectVerdict] of [['aws-az-failure', 'single-az-db', 'down'], ['iam-eval', 'deny-wins', 'explicit-deny'], ['etcd-quorum', 'lose-two', 'down'],
+   ['netpol-isolation', 'flannel', 'down'], ['rbac-authz', 'clusterrole-rb', 'degraded'], ['sched-taints', 'untaint', 'healthy'], ['hpa-scale', 'cap', 'degraded'],
+   ['storage-csi', 'reclaim-retain', 'released'], ['ingress-routing', 'no-endpoints', 'degraded'], ['gateway-api', 'no-refgrant', 'degraded'], ['config-propagation', 'missing-key', 'down'],
+-  ['cni-network', 'no-cni', 'down'], ['mesh-mtls', 'strict-plain', 'down'], ['control-plane-failure', 'api-down', 'down'], ['node-troubleshoot', 'disk-pressure', 'degraded'], ['service-dns', 'corefile', 'down'], ['cks-pod-security', 'rbac-admin', 'exposed'], ['cks-supply-chain', 'critical-cve', 'exposed'], ['cks-runtime-security', 'falco-alert', 'exposed'], ['cks-cluster-hardening', 'no-restart', 'exposed'], ['cks-static-analysis', 'no-gate', 'exposed']]) {
++  ['cni-network', 'no-cni', 'down'], ['mesh-mtls', 'strict-plain', 'down'], ['control-plane-failure', 'api-down', 'down'], ['node-troubleshoot', 'disk-pressure', 'degraded'], ['service-dns', 'corefile', 'down'], ['cks-pod-security', 'rbac-admin', 'exposed'], ['cks-supply-chain', 'critical-cve', 'exposed'], ['cks-runtime-security', 'falco-alert', 'exposed'], ['cks-cluster-hardening', 'no-restart', 'exposed'], ['cks-static-analysis', 'no-gate', 'exposed'], ['cks-sandbox-runtime', 'runc-kernel-bug', 'exposed']]) {
+   await check(`sim ${sim}: predict → reveal changes scene state (${scenario} → ${expectVerdict})`, async () => {
+     const { page, errors } = await open('/immersive/');
+     await page.locator(`[data-il-sim="${sim}"]`).scrollIntoViewIfNeeded();
+@@ -266,7 +266,7 @@ await check('/immersive/exam/: CKS paper (8 · 12:00) scores the 6 official CKS
+   const poolCks = Number(await page.locator('[data-il-exam-pool-cks]').textContent());
+   const want = await page.evaluate(() => window.ILImmersiveExam.pool(window.ILImmersiveSims, 'CKS').length);
+   assert.equal(poolCks, want);
+-  assert.ok(poolCks >= 43, 'CKS pool ' + poolCks + ' (15 on 2026-10-29 + 7 supply-chain + 7 runtime-security + 7 CIS-benchmark + 7 static-analysis checkpoints)');
++  assert.ok(poolCks >= 50, 'CKS pool ' + poolCks + ' (15 on 2026-10-29 + 7 supply-chain + 7 runtime-security + 7 CIS-benchmark + 7 static-analysis + 7 sandboxed-runtime checkpoints)');
+   await page.locator('[data-il-exam-start][data-track="CKS"]').click();
+   await page.locator('[data-il-exam-run]:not([hidden])').waitFor({ timeout: 15000 });
+   assert.equal(await page.locator('html').getAttribute('data-il-exam-track'), 'CKS');
+@@ -276,13 +276,14 @@ await check('/immersive/exam/: CKS paper (8 · 12:00) scores the 6 official CKS
+     await page.waitForFunction(n => document.querySelector('[data-il-exam-progress]').textContent === 'Q ' + n + '/8', i + 1, { timeout: 30000 });
+     await page.locator('[data-il-exam-option]').first().waitFor({ timeout: 30000 });
+     const k = await keyFor(page, await page.locator('[data-il-exam-q]').textContent());
+-    assert.ok(k && ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'netpol-isolation', 'rbac-authz'].includes(k.sim), 'CKS pool only: ' + (k && k.sim));
++    assert.ok(k && ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'cks-sandbox-runtime', 'netpol-isolation', 'rbac-authz'].includes(k.sim), 'CKS pool only: ' + (k && k.sim));
+     sims.add(k.sim);
+     await page.locator(`[data-il-exam-option="${k.answer}"]`).click();
+   }
+   await page.locator('[data-il-exam-done]:not([hidden])').waitFor({ timeout: 15000 });
+-  assert.ok(sims.has('cks-pod-security'), 'the workload-security drill is on the paper');
+-  assert.ok(sims.has('cks-supply-chain'), 'the supply-chain drill is on the paper');
++  /* Two drills now feed Minimize Microservice Vulnerabilities and Supply Chain Security, and each domain draws one of its own checkpoints, so assert the domain's drills, not one named drill. */
++  assert.ok(sims.has('cks-pod-security') || sims.has('cks-sandbox-runtime'), 'a Minimize Microservice Vulnerabilities drill is on the paper');
++  assert.ok(sims.has('cks-supply-chain') || sims.has('cks-static-analysis'), 'a Supply Chain Security drill is on the paper');
+   assert.equal(await page.locator('html').getAttribute('data-il-exam-score'), '8/8');
+   assert.equal(await page.locator('[data-il-exam-blueprint] tbody tr').count(), 6);
+   assert.doesNotMatch(await page.locator('[data-il-exam-bp-domain="Supply Chain Security"]').textContent(), /not on this paper/);
+@@ -924,7 +925,7 @@ await check('prefers-reduced-motion (#24 Codex review): drills keep scenarios, p
+     terminals: document.querySelectorAll('details[data-il-cli]').length
+   }));
+   assert.ok(info.ready >= 13, 'reduced-motion drills mounted: ' + info.ready);
+-  assert.equal(info.terminals, 20, 'CLI terminals still mount (20 packs since 2026-11-05)');
++  assert.equal(info.terminals, 21, 'CLI terminals still mount (21 packs since 2026-11-06)');
+   const host = page.locator('[data-il-sim-ready="storage-csi"]');
+   await host.scrollIntoViewIfNeeded();
+   assert.ok(await host.locator('.il-immersive__sim').isVisible(), 'drill panel visible');
+@@ -1507,6 +1508,57 @@ await check('CKS static-analysis toggles (2026-11-05): privileged → degraded (
+   return out.join(' · ');
+ });
+ 
++/* 2026-11-06: CKS sandboxed-runtime pack on the NEW authored cks-sandbox-runtime.glb. */
++await check('CLI pack 2026-11-06 (CKS sandboxed runtimes): node-handler typed end-to-end — FailedCreatePodSandBox → containerd config → sed → restart → Running → gVisor dmesg; sandbox + gofer light up, no-runtime flare hides', async () => {
++  const { page, errors } = await openCli();
++  await page.evaluate(() => { window.__cliEv = []; addEventListener('il-immersive-sim', e => window.__cliEv.push(e.detail)); });
++  const sb = await cliHost(page, 'cks-sandbox-runtime');
++  await sb.locator('[data-il-cli-task="node-handler"]').click();
++  assert.equal(await sb.getAttribute('data-il-cli-task'), 'node-handler:0/7');
++  assert.equal(await sb.getAttribute('data-il-sim-verdict'), 'degraded');
++  const node = (n) => sb.evaluate((el, nm) => { const v = el._ilImmersive._authored.find(x => x.name === nm); return v && v.simStyle && { tint: v.simStyle.tint, hide: !!v.simStyle.hide }; }, n);
++  assert.equal((await node('sim-no-runtime-n1')).hide, false, 'sim-only no-runtime flare revealed');
++  const t0 = await tints(sb);
++  await type(sb, 'kubectl get pods -n payments -o wide');
++  assert.match(await logText(sb), /ContainerCreating/);
++  await type(sb, 'kubectl describe pod -n payments -l app=payments-api');
++  assert.match(await logText(sb), /no runtime for "runsc" is configured/);
++  await type(sb, 'cat /etc/containerd/config.toml');
++  await type(sb, "sed -i '/runsc/s/^#//' /etc/containerd/config.toml");
++  assert.equal(await sb.getAttribute('data-il-sim-verdict'), 'degraded', 'containerd has not reloaded yet');
++  await type(sb, 'systemctl restart containerd');
++  assert.equal(await sb.getAttribute('data-il-sim-verdict'), 'healthy');
++  await type(sb, 'kubectl get pods -n payments -o wide');
++  await type(sb, 'kubectl exec -n payments deploy/payments-api -- dmesg');
++  assert.match(await logText(sb), /Starting gVisor/);
++  assert.equal(await sb.getAttribute('data-il-cli-task'), 'node-handler:7/7');
++  assert.equal((await node('sim-no-runtime-n1')).hide, true);
++  assert.equal((await node('sentry')).tint, 'ok');
++  assert.notEqual(await tints(sb), t0, 'typed handler fix re-tints authored glTF nodes');
++  await sb.locator('.il-immersive__cli').scrollIntoViewIfNeeded();
++  await sb.screenshot({ path: path.join(shots, 'immersive-cli-cks-sandbox-runtime.png') });
++  const ev = await page.evaluate(() => window.__cliEv.filter(d => d.name === 'immersive_cli_cmd'));
++  assert.ok(ev.length >= 7 && ev.every(d => !/runsc|config\.toml|gVisor|payments-api/.test(JSON.stringify(d.detail))), 'analytics carry verb + exit only');
++  assert.deepEqual(errors, []);
++  await page.close();
++  return 'node-handler 7/7 · degraded → healthy · ' + ev.length + ' verb-only events';
++});
++
++await check('CKS sandbox toggles (2026-11-06): RuntimeClass off → degraded; back → healthy; no handler → degraded; no selector → degraded; runc → degraded; runc + kernel bug → exposed; gVisor + bug → healthy (contained)', async () => {
++  const { page, errors } = await openCli();
++  const host = await cliHost(page, 'cks-sandbox-runtime', false);
++  const out = [];
++  for (const [toggle, want] of [['rcExists', 'degraded'], ['rcExists', 'healthy'], ['handlerNode01', 'degraded'], ['handlerNode01', 'healthy'], ['rcSelector', 'degraded'], ['rcSelector', 'healthy'], ['bigReq', 'degraded'], ['bigReq', 'healthy'],
++    ['useRC', 'degraded'], ['kernelBug', 'exposed'], ['useRC', 'healthy']]) {
++    await host.locator(`[data-il-sim-toggle="${toggle}"]`).click();
++    assert.equal(await host.getAttribute('data-il-sim-verdict'), want, toggle + ' → ' + want);
++    out.push(toggle + '→' + want);
++  }
++  assert.deepEqual(errors, []);
++  await page.close();
++  return out.join(' · ');
++});
++
+ /* 2026-10-27: CNI + service-mesh mTLS packs — the last two drills without a typed task, on their existing authored .glb. */
+ await check('CLI pack 2026-10-27: CNI cidr-overlap typed end-to-end — cross-node ping fails, Calico pool migration, pods re-IP; overlay arcs re-tint', async () => {
+   const { page, errors } = await openCli();
+diff --git a/scripts/tests/immersive-cks-cluster-hardening.test.js b/scripts/tests/immersive-cks-cluster-hardening.test.js
+index 21fc0fdf..a6ea5b00 100644
+--- a/scripts/tests/immersive-cks-cluster-hardening.test.js
++++ b/scripts/tests/immersive-cks-cluster-hardening.test.js
+@@ -44,11 +44,11 @@ function glbJson(rel) {
+ 
+ test('NEW asset: cks-cluster-hardening.glb is authored + Blender-polished, the fourth CKS scene; sim-* nodes hidden when secure', () => {
+   const sim = S.get(SIM);
+-  assert.ok(['1.10.0', '1.11.0'].includes(S.VERSION), 'cks-cluster-hardening arrived in v1.10.0; v1.11.0 (2026-11-05) keeps it');
++  assert.ok(['1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'cks-cluster-hardening arrived in v1.10.0; v1.11.0 (2026-11-05) keeps it');
+   assert.equal(sim.cert, 'CKS');
+   assert.equal(sim.glb, '/assets/immersive/cks-cluster-hardening.glb');
+   assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
+-  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', SIM, 'cks-static-analysis']);
++  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', SIM, 'cks-static-analysis', 'cks-sandbox-runtime']);
+   const j = glbJson('assets/immersive/cks-cluster-hardening.glb');
+   const names = j.nodes.map(n => n.name);
+   for (const n of ['cp-node', 'kube-apiserver', 'apiserver-manifest', 'sim-profiling-on', 'etcd-db', 'etcd-dir', 'sim-etcd-open', 'kubelet', 'kubelet-config', 'sim-stale-config',
+@@ -198,7 +198,7 @@ test('honesty: unmodelled forms never invent output; help and note say simulated
+ });
+ 
+ test('CKS paper: Cluster Setup links to the CIS drill, pool +7 (36)', () => {
+-  assert.ok(['1.6.0', '1.7.0'].includes(E.VERSION));
++  assert.ok(['1.6.0', '1.7.0', '1.8.0'].includes(E.VERSION));
+   const cs = E.CKS_BLUEPRINT.find(b => b.domain === 'Cluster Setup');
+   assert.equal(cs.sims[0], SIM);
+   for (const sc of S.get(SIM).scenarios.filter(x => x.predict)) assert.equal(E.cksDomain(SIM, sc.id), 'Cluster Setup', sc.id);
+@@ -222,7 +222,7 @@ test('CKS paper: Cluster Setup links to the CIS drill, pool +7 (36)', () => {
+ });
+ 
+ test('review: CIS coach cards get an honest CKS label; CKA mastery stays CKA-only', () => {
+-  assert.match(R.VERSION, /^1\.3\.[45]$/);
++  assert.match(R.VERSION, /^1\.3\.[456]$/);
+   const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
+   assert.equal(cards.length, 18);
+   assert.ok(cards.every(c => c.domain === 'CKS · Cluster setup (CIS benchmark)'));
+diff --git a/scripts/tests/immersive-cks-pod-security.test.js b/scripts/tests/immersive-cks-pod-security.test.js
+index 5a5ca87a..f0677044 100644
+--- a/scripts/tests/immersive-cks-pod-security.test.js
++++ b/scripts/tests/immersive-cks-pod-security.test.js
+@@ -48,7 +48,7 @@ test('NEW asset: cks-pod-security.glb is authored + Blender-polished, the first
+   assert.equal(sim.cert, 'CKS');
+   assert.equal(sim.glb, '/assets/immersive/cks-pod-security.glb');
+   assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
+-  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), [SIM, 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis'], 'first CKS drill (cks-supply-chain followed on 2026-11-02, cks-runtime-security on 2026-11-03, cks-cluster-hardening on 2026-11-04, cks-static-analysis on 2026-11-05)');
++  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), [SIM, 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'cks-sandbox-runtime'], 'first CKS drill (cks-supply-chain followed on 2026-11-02, cks-runtime-security on 2026-11-03, cks-cluster-hardening on 2026-11-04, cks-static-analysis on 2026-11-05, cks-sandbox-runtime on 2026-11-06)');
+   const j = glbJson('assets/immersive/cks-pod-security.glb');
+   const names = j.nodes.map(n => n.name);
+   for (const n of ['kube-apiserver', 'psa-gate', 'sim-psa-reject', 'audit-policy', 'audit-log', 'sim-audit-gap', 'ns-payments', 'psa-label', 'node-kernel', 'seccomp-filter',
+@@ -72,7 +72,7 @@ test('NEW asset: cks-pod-security.glb is authored + Blender-polished, the first
+ test('rules engine: Pod Security Admission, seccomp default, NetworkPolicy isolation, RBAC scope and audit backend semantics', () => {
+   const sim = S.get(SIM);
+   const at = set => S.cksDecide(S.merge(sim.initial, set));
+-  assert.ok(['1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'cks-pod-security arrived in v1.7.0; v1.8.0 (2026-11-02) keeps it');
++  assert.ok(['1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'cks-pod-security arrived in v1.7.0; v1.8.0 (2026-11-02) keeps it');
+   assert.equal(sim.derive(sim.initial).verdict, 'healthy');
+   assert.equal(S.verdictTone('exposed'), 'bad', 'the new unsafe verdict never renders healthy');
+   /* restricted vs a privileged template: every restricted check is listed, in the controller's order */
+@@ -246,7 +246,7 @@ test('audit-log: commented --audit-log-path → no log file; sed -i un-comments
+ });
+ 
+ test('CKS paper: 6 official CKS domains, per-checkpoint mapping, one item per covered domain (Supply Chain covered since 2026-11-02)', () => {
+-  assert.ok(['1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'].includes(E.VERSION), 'CKS track since v1.3.0; v1.4.0 (2026-11-02) adds the supply-chain drill');
++  assert.ok(['1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].includes(E.VERSION), 'CKS track since v1.3.0; v1.4.0 (2026-11-02) adds the supply-chain drill');
+   assert.deepEqual(E.CKS_BLUEPRINT.map(b => [b.domain, b.weight]), [['Cluster Setup', 15], ['Cluster Hardening', 15], ['System Hardening', 10],
+     ['Minimize Microservice Vulnerabilities', 20], ['Supply Chain Security', 20], ['Monitoring, Logging & Runtime Security', 20]]);
+   assert.equal(E.CKS_BLUEPRINT.reduce((n, b) => n + b.weight, 0), 100);
+@@ -281,7 +281,7 @@ test('CKS paper: 6 official CKS domains, per-checkpoint mapping, one item per co
+ });
+ 
+ test('review: CKS coach cards get an honest domain label; CKA mastery stays CKA-only', () => {
+-  assert.match(R.VERSION, /^1\.3\.[12345]$/, 'CKS labels since v1.3.1');
++  assert.match(R.VERSION, /^1\.3\.[123456]$/, 'CKS labels since v1.3.1');
+   const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
+   assert.equal(cards.length, 29);
+   assert.ok(cards.every(c => c.domain === 'CKS · Workload security'));
+diff --git a/scripts/tests/immersive-cks-runtime-security.test.js b/scripts/tests/immersive-cks-runtime-security.test.js
+index 6cf982df..63320a79 100644
+--- a/scripts/tests/immersive-cks-runtime-security.test.js
++++ b/scripts/tests/immersive-cks-runtime-security.test.js
+@@ -44,11 +44,11 @@ function glbJson(rel) {
+ 
+ test('NEW asset: cks-runtime-security.glb is authored + Blender-polished, the third CKS scene; sim-* nodes hidden when secure', () => {
+   const sim = S.get(SIM);
+-  assert.ok(['1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'cks-runtime-security arrived in v1.9.0; v1.10.0 (2026-11-04) keeps it');
++  assert.ok(['1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'cks-runtime-security arrived in v1.9.0; v1.10.0 (2026-11-04) keeps it');
+   assert.equal(sim.cert, 'CKS');
+   assert.equal(sim.glb, '/assets/immersive/cks-runtime-security.glb');
+   assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
+-  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', SIM, 'cks-cluster-hardening', 'cks-static-analysis']);
++  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', SIM, 'cks-cluster-hardening', 'cks-static-analysis', 'cks-sandbox-runtime']);
+   const j = glbJson('assets/immersive/cks-runtime-security.glb');
+   const names = j.nodes.map(n => n.name);
+   for (const n of ['node01', 'node-kernel', 'syscall-stream', 'falco-ds', 'falco-rules', 'falco-alerts', 'sim-falco-alert', 'sim-falco-blind', 'edge-kernel-falco', 'edge-falco-out',
+@@ -190,7 +190,7 @@ test('honesty: unmodelled forms never invent output; help and note say simulated
+ });
+ 
+ test('CKS paper: Monitoring links to the runtime drill, AppArmor counts for System Hardening, pool +7', () => {
+-  assert.ok(['1.5.0', '1.6.0', '1.7.0'].includes(E.VERSION));
++  assert.ok(['1.5.0', '1.6.0', '1.7.0', '1.8.0'].includes(E.VERSION));
+   assert.equal(E.CKS_BLUEPRINT.find(b => b.domain === 'Monitoring, Logging & Runtime Security').sims[0], SIM);
+   assert.ok(E.CKS_BLUEPRINT.find(b => b.domain === 'System Hardening').sims.includes(SIM));
+   assert.equal(E.cksDomain(SIM, 'apparmor-not-loaded'), 'System Hardening');
+@@ -205,7 +205,7 @@ test('CKS paper: Monitoring links to the runtime drill, AppArmor counts for Syst
+     const ex = E.buildExam(S, { track: 'CKS', seed });
+     assert.equal(ex.count, 8);
+     assert.equal(new Set(ex.items.map(i => i.domain)).size, 6, 'one item per official domain first (seed ' + seed + ')');
+-    assert.match(ex.honesty, /Falco, AppArmor, kube-bench, kubesec and KubeLinter run on a rules engine/);
++    assert.match(ex.honesty, /Falco, AppArmor, kube-bench, kubesec, KubeLinter and gVisor run on a rules engine/);
+   }
+   const ex2 = E.buildExam(S, { track: 'CKS', seed: 7 });
+   ex2.items.forEach(it => { const miss = it.domain === 'Monitoring, Logging & Runtime Security'; it.choice = miss ? (it.answer + 1) % 3 : it.answer; it.correct = !miss; });
+@@ -217,7 +217,7 @@ test('CKS paper: Monitoring links to the runtime drill, AppArmor counts for Syst
+ });
+ 
+ test('review: runtime coach cards get an honest CKS label; CKA mastery stays CKA-only', () => {
+-  assert.match(R.VERSION, /^1\.3\.[345]$/);
++  assert.match(R.VERSION, /^1\.3\.[3456]$/);
+   const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
+   assert.equal(cards.length, 16);
+   assert.ok(cards.every(c => c.domain === 'CKS · Runtime security'));
+diff --git a/scripts/tests/immersive-cks-sandbox-runtime.test.js b/scripts/tests/immersive-cks-sandbox-runtime.test.js
+new file mode 100644
+index 00000000..c4312293
+--- /dev/null
++++ b/scripts/tests/immersive-cks-sandbox-runtime.test.js
+@@ -0,0 +1,288 @@
++/**
++ * 2026-11-06 Musk-bar pass: CKS track part 6 — Minimize Microservice Vulnerabilities (20% of the CKS): sandboxed container
++ * runtimes (RuntimeClass + gVisor), the "sandboxed runtimes (gVisor / Kata)" item the manifest listed as not modelled. A NEW
++ * authored asset, cks-sandbox-runtime.glb (kit-v2 + Blender CLI polish), its rules-engine drill (7 predict checkpoints), a
++ * 3-task CLI pack (create the RuntimeClass, fix the containerd handler, blast radius + overhead), and the CKS paper drawing
++ * from it. Generic tip/focus/replay/example coverage for the new pack comes from the loops in immersive-cli.test.js /
++ * immersive-cli-packs.test.js (21 packs).
++ */
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import test from 'node:test';
++
++const require = createRequire(import.meta.url);
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
++const S = require(path.join(root, 'docs/assets/il-immersive-sims.js'));
++const C = require(path.join(root, 'docs/assets/il-immersive-cli.js'));
++const E = require(path.join(root, 'docs/assets/il-immersive-exam.js'));
++const R = require(path.join(root, 'docs/assets/il-immersive-review.js'));
++const SIM = 'cks-sandbox-runtime';
++const CFG = '/etc/containerd/config.toml';
++const POC = 'kubectl exec -n payments deploy/payments-api -- /lab/kernel-bug-poc';
++const PODS = 'kubectl get pods -n payments -o wide';
++
++function session(taskId, extra) {
++  const tk = taskId ? C.task(SIM, taskId) : null;
++  let state = S.merge(S.merge(S.get(SIM).initial, tk ? tk.setup : {}), extra || {});
++  const ctx = C.newCtx(taskId);
++  return {
++    ctx,
++    get state() { return state; },
++    run(line) { const r = C.run(SIM, state, line, ctx); if (r.set) state = S.merge(state, r.set); return r; },
++    status() { return C.taskStatus(SIM, taskId, state, ctx); },
++    verdict() { return S.get(SIM).derive(state).verdict; }
++  };
++}
++function glbJson(rel) {
++  const buf = readFileSync(path.join(root, 'docs', rel));
++  const jl = buf.readUInt32LE(12);
++  return JSON.parse(buf.toString('utf8', 20, 20 + jl).trim());
++}
++
++test('NEW asset: cks-sandbox-runtime.glb is authored + Blender-polished, the sixth CKS scene; sim-* nodes hidden when healthy', () => {
++  const sim = S.get(SIM);
++  assert.equal(S.VERSION, '1.12.0');
++  assert.equal(sim.cert, 'CKS');
++  assert.equal(sim.glb, '/assets/immersive/cks-sandbox-runtime.glb');
++  assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
++  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', SIM]);
++  const j = glbJson('assets/immersive/cks-sandbox-runtime.glb');
++  const names = j.nodes.map(n => n.name);
++  for (const n of ['kube-apiserver', 'runtimeclass', 'rc-selector', 'rc-overhead', 'sim-rc-missing', 'deploy-card', 'field-runtimeclass', 'field-requests', 'node-01', 'host-kernel', 'containerd',
++    'handler-runc', 'handler-runsc', 'sim-no-runtime-n1', 'sentry', 'gofer', 'payments-pod', 'cpu-capacity', 'sim-overhead-slab', 'sim-pending-cpu', 'attacker-poc', 'sim-escape', 'sim-contained',
++    'node-02', 'node02-kernel', 'containerd-n2', 'sim-pod-node02', 'sim-no-runtime-n2', 'edge-syscall-host', 'edge-syscall-sentry', 'edge-containerd-runc', 'edge-containerd-runsc']) assert.ok(names.includes(n), n);
++  assert.ok(names.some(n => /_LOD1$/.test(n)), 'Blender CLI polish ran (LOD1 decimate duplicates present)');
++  const k = j.nodes.find(n => n.name === 'sentry');
++  assert.equal(k.extras.il.topic, SIM, 'pedagogy extras survive polish');
++  assert.equal(k.extras.il.domain, 'minimize-microservice-vulnerabilities');
++  assert.equal(j.nodes.find(n => n.name === 'sim-escape').extras.simOnly, true);
++  const base = sim.derive(sim.initial);
++  assert.equal(base.verdict, 'healthy');
++  const sims = ['sim-rc-missing', 'sim-no-runtime-n1', 'sim-no-runtime-n2', 'sim-pod-node02', 'sim-overhead-slab', 'sim-pending-cpu', 'sim-escape'];
++  for (const n of sims) assert.equal(S.styleFor(n, base.rules).hide, n === 'sim-overhead-slab' ? false : true, n);
++  assert.equal(S.styleFor('sim-contained', base.rules).hide, true, 'no PoC in the healthy baseline');
++  const at = set => sim.derive(S.merge(sim.initial, set)).rules;
++  assert.equal(S.styleFor('sim-rc-missing', at({ rcExists: false })).hide, false);
++  assert.equal(S.styleFor('sim-no-runtime-n1', at({ handlerNode01: false })).hide, false);
++  assert.equal(S.styleFor('sim-no-runtime-n2', at({ rcSelector: false })).hide, false);
++  assert.equal(S.styleFor('sim-pod-node02', at({ rcSelector: false })).hide, false);
++  assert.equal(S.styleFor('sim-no-runtime-n1', at({ rcSelector: false })).hide, true, 'node02, not node01, fails');
++  assert.equal(S.styleFor('sim-pending-cpu', at({ bigReq: true })).hide, false);
++  assert.equal(S.styleFor('sim-escape', at({ useRC: false, kernelBug: true })).hide, false);
++  assert.equal(S.styleFor('sim-contained', at({ kernelBug: true })).hide, false);
++  assert.equal(S.styleFor('sim-escape', at({ kernelBug: true })).hide, true, 'gVisor: no escape');
++});
++
++test('rules engine: RuntimeClass admission, handler on the node, scheduling, overhead, runc vs gVisor against a kernel bug', () => {
++  const sim = S.get(SIM);
++  const at = set => S.cksSandboxDecide(S.merge(sim.initial, set));
++  const v = set => sim.derive(S.merge(sim.initial, set)).verdict;
++  const ok = at({});
++  assert.deepEqual([ok.phase, ok.node, ok.sandboxed, ok.kernel, ok.gaps.length], ['running-gvisor', 'node01', true, '4.4.0', 0]);
++  assert.equal(at({ rcExists: false }).phase, 'rejected', 'no silent runc fallback');
++  assert.match(at({ rcExists: false }).podStatus, /RuntimeClass "gvisor" not found/);
++  assert.deepEqual([at({ handlerNode01: false }).phase, at({ handlerNode01: false }).node], ['sandbox-fail', 'node01']);
++  assert.match(at({ handlerNode01: false }).podStatus, /no runtime for "runsc" is configured/);
++  assert.deepEqual([at({ rcSelector: false }).phase, at({ rcSelector: false }).node], ['sandbox-fail', 'node02'], 'the scheduler never checks handlers');
++  assert.deepEqual([at({ bigReq: true }).phase, at({ bigReq: true }).total], ['pending-cpu', 1050], 'requests + overhead are what the scheduler counts');
++  assert.equal(at({ bigReq: true, overhead: false }).phase, 'running-gvisor', 'without overhead it fits (and silently over-commits the node)');
++  assert.deepEqual(at({ bigReq: true, overhead: false }).gaps, ['RuntimeClass has no overhead: the sandbox\'s own CPU and memory are not accounted']);
++  assert.match(at({ bigReq: true }).podStatus, /0\/2 nodes are available: 1 Insufficient cpu, 1 node\(s\) didn't match Pod's node affinity\/selector/);
++  assert.deepEqual([at({ useRC: false }).phase, at({ useRC: false }).kernel], ['running-runc', '6.8.0-45-generic']);
++  assert.deepEqual([at({ useRC: false, kernelBug: true }).escape, at({ kernelBug: true }).escape, at({ kernelBug: true }).contained], [true, false, true]);
++  assert.equal(at({ backoff: true }).phase, 'backoff');
++  assert.equal(v({}), 'healthy');
++  assert.equal(v({ rcExists: false }), 'degraded');
++  assert.equal(v({ useRC: false }), 'degraded', 'a shared kernel is a gap, not a breach');
++  assert.equal(v({ useRC: false, kernelBug: true }), 'exposed');
++  assert.equal(v({ kernelBug: true }), 'healthy', 'contained: the Sentry served the syscall');
++  assert.equal(S.verdictTone(v({ useRC: false, kernelBug: true })), 'bad');
++  const pre = sim.scenarios.filter(sc => sc.predict);
++  assert.equal(pre.length, 7);
++  assert.equal(new Set(pre.map(sc => sc.predict.answer)).size, 3, 'keyed answers spread across positions 0-2');
++  for (const sc of pre) {
++    assert.ok(sc.predict.why.length > 200, sc.id + ' explains the mechanism');
++    assert.equal(sc.predict.options.length, 3);
++  }
++  assert.match(sim.scenarios.find(s => s.id === 'no-handler').predict.options[0], /no runtime for "runsc" is configured/);
++  assert.match(sim.scenarios.find(s => s.id === 'gvisor-kernel-bug').predict.why, /not a replacement for patching/);
++  assert.match(sim.scenarios.find(s => s.id === 'fingerprint').predict.options[1], /4\.4\.0/);
++  for (const sc of pre.filter(x => !['gvisor-kernel-bug', 'fingerprint'].includes(x.id))) assert.notEqual(sim.derive(S.merge(sim.initial, sc.set)).verdict, 'healthy', sc.id + ' breaks something');
++});
++
++test('create-runtimeclass: missing class → FailedCreate (old pod serves) → create → back-off → rollout restart → Running → uname 4.4.0; 7/7', () => {
++  const s = session('create-runtimeclass');
++  assert.equal(s.verdict(), 'degraded');
++  assert.deepEqual(s.run('kubectl get runtimeclass').out, ['No resources found']);
++  assert.equal(s.run('kubectl apply -f payments-api-gvisor.yaml').out[0], 'deployment.apps/payments-api configured');
++  assert.equal(s.run('kubectl apply -f payments-api-gvisor.yaml').out[0], 'deployment.apps/payments-api unchanged');
++  const pods = s.run('kubectl get pods -n payments').out.join('\n');
++  assert.match(pods, /payments-api-6c8f9d7b5-k9w2x\s+1\/1\s+Running/);
++  assert.doesNotMatch(pods, /7d5b8c6f4/, 'no new pod: nothing was created');
++  assert.match(s.run('kubectl get events -n payments').out.join('\n'), /FailedCreate\s+replicaset\/payments-api-7d5b8c6f4\s+Error creating: pods "payments-api-7d5b8c6f4-" is forbidden: pod rejected: RuntimeClass "gvisor" not found/);
++  assert.equal(s.run('kubectl rollout restart deployment payments-api -n payments').exit, 0);
++  assert.equal(s.run('kubectl apply -f runtimeclass-gvisor.yaml').out[0], 'runtimeclass.node.k8s.io/gvisor created');
++  assert.match(s.run('kubectl get pods -n payments').out.join('\n'), /backing off after FailedCreate/, 'created after the failure: the ReplicaSet is in back-off');
++  assert.equal(s.run('kubectl apply -f runtimeclass-gvisor.yaml').out[0], 'runtimeclass.node.k8s.io/gvisor unchanged');
++  assert.equal(s.run('kubectl rollout restart deployment/payments-api -n payments').out[0], 'deployment.apps/payments-api restarted');
++  const w = s.run(PODS).out;
++  assert.match(w.join('\n'), /payments-api-7d5b8c6f4-q4m7z\s+1\/1\s+Running\s+0\s+41s\s+10\.244\.1\.21\s+node01/);
++  assert.equal(w.length, 2, 'one pod: the old revision is gone');
++  assert.deepEqual(s.run('kubectl exec -n payments deploy/payments-api -- uname -r').out, ['4.4.0']);
++  assert.deepEqual(s.run('uname -r').out, ['6.8.0-45-generic'], 'node01 is not sandboxed');
++  assert.equal(s.status().total, 7);
++  assert.equal(s.status().done, true);
++  assert.equal(s.verdict(), 'healthy');
++  assert.equal(s.run('kubectl get runtimeclass').out.join('\n').replace(/\s+/g, ' '), 'NAME HANDLER AGE gvisor runsc 5m');
++});
++
++test('node-handler: stuck sandbox → kubelet reason → commented runsc table → sed → not loaded until containerd restarts → Running → gVisor dmesg; 7/7', () => {
++  const s = session('node-handler');
++  assert.equal(s.verdict(), 'degraded');
++  const w = s.run(PODS).out.join('\n');
++  assert.match(w, /payments-api-6c8f9d7b5-k9w2x\s+1\/1\s+Running/);
++  assert.match(w, /payments-api-7d5b8c6f4-q4m7z\s+0\/1\s+ContainerCreating\s+0\s+36s\s+<none>\s+node01/);
++  const d = s.run('kubectl describe pod -n payments -l app=payments-api').out.join('\n');
++  assert.match(d, /FailedCreatePodSandBox\s+8s\s+kubelet\s+Failed to create pod sandbox: rpc error: code = Unknown desc = failed to get sandbox runtime: no runtime for "runsc" is configured/);
++  assert.match(d, /Runtime Class Name:\s+gvisor/);
++  assert.equal(s.run('cat ' + CFG).out.filter(l => /^#/.test(l)).length, 2, 'both runsc lines are commented out');
++  assert.equal(s.run('systemctl restart containerd').exit, 0);
++  assert.equal(s.state.handlerNode01, false, 'restart before editing changes nothing');
++  assert.equal(s.run("sed -i 's/runc/runsc/' " + CFG).exit, 1, 'unmodelled edits are refused, nothing written');
++  assert.equal(s.state.cfgRunsc, false);
++  assert.equal(s.run("sed 's/^#//' " + CFG).out.filter(l => /runsc/.test(l) && !/^#/.test(l)).length, 2, 'without -i sed only prints');
++  assert.equal(s.state.cfgRunsc, false);
++  assert.equal(s.run("sed -i '/runsc/s/^#//' " + CFG).exit, 0);
++  assert.equal(s.state.cfgRunsc, true);
++  assert.equal(s.state.handlerNode01, false, 'containerd reads its config at start');
++  assert.deepEqual(s.run('cat ' + CFG).out.slice(-2), ['[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]', '  runtime_type = "io.containerd.runsc.v1"']);
++  assert.match(s.run(PODS).out.join('\n'), /ContainerCreating/, 'still stuck until the restart');
++  s.run('systemctl restart containerd');
++  assert.equal(s.state.handlerNode01, true);
++  assert.equal(s.run(PODS).out.filter(l => /Running/.test(l)).length, 1);
++  const dm = s.run('kubectl exec -n payments deploy/payments-api -- dmesg');
++  assert.equal(dm.out[0], '[    0.000000] Starting gVisor...');
++  assert.equal(s.status().total, 7);
++  assert.equal(s.status().done, true);
++  assert.equal(s.verdict(), 'healthy');
++});
++
++test('blast-radius: escape under runc → bare RuntimeClass → full → 800m Pending (overhead) → 600m → Running → PoC contained; 8/8', () => {
++  const s = session('blast-radius');
++  assert.equal(s.verdict(), 'exposed');
++  const esc = s.run(POC);
++  assert.equal(esc.exit, 0);
++  assert.match(esc.out.join('\n'), /host kernel reached on node01: container escape/);
++  assert.match(esc.out[0], /simulated, no real exploit code/);
++  assert.match(s.run('kubectl exec -n payments deploy/payments-api -- dmesg').out[0], /Operation not permitted/, 'runc: dmesg is the host\'s and is denied');
++  assert.match(s.run('kubectl describe runtimeclass gvisor').out.join('\n'), /no Overhead and no Scheduling stanza/);
++  assert.equal(s.run('kubectl apply -f runtimeclass-gvisor.yaml').out[0], 'runtimeclass.node.k8s.io/gvisor configured');
++  assert.match(s.run('kubectl describe runtimeclass gvisor').out.join('\n'), /Cpu:\s+250m[\s\S]*Node Selector:\s+sandbox\.gvisor\.dev\/runtime:\s+gvisor/);
++  s.run('kubectl apply -f payments-api-gvisor-big.yaml');
++  const p = s.run('kubectl get pods -n payments').out.join('\n');
++  assert.match(p, /payments-api-5b9f7c8d6-r8n2t\s+0\/1\s+Pending/);
++  assert.match(s.run('kubectl describe pod -n payments -l app=payments-api').out.join('\n'), /0\/2 nodes are available: 1 Insufficient cpu, 1 node\(s\) didn't match Pod's node affinity\/selector\. \(requests 800m \+ RuntimeClass overhead 250m = 1050m; node01 has 1000m free\)/);
++  assert.match(s.run('kubectl get events -n payments').out.join('\n'), /FailedScheduling/);
++  assert.equal(s.verdict(), 'degraded');
++  s.run('kubectl apply -f payments-api-gvisor.yaml');
++  assert.match(s.run(PODS).out.join('\n'), /payments-api-7d5b8c6f4-q4m7z\s+1\/1\s+Running/);
++  const c = s.run(POC);
++  assert.equal(c.exit, 1);
++  assert.match(c.out.join('\n'), /Sentry implemented the syscall in user space/);
++  assert.equal(s.status().total, 8);
++  assert.equal(s.status().done, true);
++  assert.equal(s.verdict(), 'healthy');
++  assert.match(session(null, { kernelBug: false }).run(POC).out.join('\n'), /patched: not vulnerable/);
++});
++
++test('honesty: unmodelled forms never invent output; help and note say simulated', () => {
++  const s = session();
++  assert.equal(s.run('kubectl exec -n payments deploy/payments-api -- id').exit, 2);
++  assert.equal(s.run('kubectl exec -n payments deploy/nope -- uname -r').exit, 1);
++  assert.equal(s.run('kubectl rollout restart deployment web -n payments').exit, 1);
++  assert.equal(s.run('kubectl apply -f nothing.yaml').exit, 1);
++  assert.equal(s.run('kubectl get runtimeclass kata').exit, 1);
++  assert.equal(s.run('sed -i s/a/b/ other.toml').exit, 2);
++  assert.equal(s.run('systemctl restart kubelet').exit, 2);
++  assert.equal(s.run('crictl ps').exit, 2);
++  assert.equal(s.run('docker ps').exit, 127);
++  assert.match(s.run('kubectl get pods -n other').out[0], /No resources found in other namespace/);
++  const help = s.run('help').out.join('\n');
++  assert.match(help, /Simulated shell/);
++  assert.match(help, /no real containerd, runsc or kernel/);
++  assert.match(help, /simulation with no exploit code/);
++});
++
++test('CKS paper: the 7 checkpoints count for Minimize Microservice Vulnerabilities, gap link stays on cks-pod-security, pool +7 (50)', () => {
++  assert.equal(E.VERSION, '1.8.0');
++  const mm = E.CKS_BLUEPRINT.find(b => b.domain === 'Minimize Microservice Vulnerabilities');
++  assert.deepEqual(mm.sims, ['cks-pod-security', SIM]);
++  for (const x of S.get(SIM).scenarios.filter(y => y.predict)) assert.equal(E.cksDomain(SIM, x.id), 'Minimize Microservice Vulnerabilities', x.id);
++  assert.ok(E.CKS_SIMS.includes(SIM));
++  assert.equal(E.pool(S, 'CKS').filter(it => it.simId === SIM).length, 7);
++  assert.equal(E.pool(S, 'CKS').length, 50);
++  assert.ok(!E.pool(S).some(it => it.simId === SIM), 'the CKA paper never draws a CKS checkpoint');
++  for (const seed of [1, 7, 42, 2026]) {
++    const ex = E.buildExam(S, { track: 'CKS', seed });
++    assert.equal(ex.count, 8);
++    assert.equal(new Set(ex.items.map(i => i.domain)).size, 6, 'one item per official domain first (seed ' + seed + ')');
++    assert.match(ex.honesty, /kubesec, KubeLinter and gVisor run on a rules engine/);
++  }
++  const ex2 = E.buildExam(S, { track: 'CKS', seed: 7 });
++  ex2.items.forEach(it => { const miss = it.domain === 'Minimize Microservice Vulnerabilities'; it.choice = miss ? (it.answer + 1) % 3 : it.answer; it.correct = !miss; });
++  const bp = E.summarize(ex2).blueprint;
++  assert.equal(bp.coveragePct, 100);
++  assert.equal(bp.weakest.domain, 'Minimize Microservice Vulnerabilities');
++  assert.deepEqual(bp.drill, { sim: 'cks-pod-security', href: '/immersive/#cks-pod-security' });
++  assert.match(bp.honesty, /sandboxed runtimes \(RuntimeClass, gVisor\) since 2026-11-06/);
++});
++
++test('review: sandboxed-runtime coach cards get an honest CKS label; CKA mastery stays CKA-only', () => {
++  assert.equal(R.VERSION, '1.3.6');
++  const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
++  assert.equal(cards.length, 22);
++  assert.ok(cards.every(c => c.domain === 'CKS · Microservice vulnerabilities (sandboxed runtimes)'));
++  assert.ok(!R.checkpoints(S).some(c => c.simId === SIM));
++});
++
++test('wiring: /immersive/ host, exam lobby copy, curriculum rows, manifest (new scene, cks_coverage, pack, honest notes)', () => {
++  const html = readFileSync(path.join(root, 'docs/immersive/index.html'), 'utf8');
++  assert.match(html, /id="cks-sandbox-runtime"/);
++  assert.match(html, /data-il-sim="cks-sandbox-runtime"\s*\n\s*data-gltf="\/assets\/immersive\/cks-sandbox-runtime\.glb"/);
++  assert.match(html, /no real containerd, runsc or kernel, and no clock/);
++  const exam = readFileSync(path.join(root, 'docs/immersive/exam/index.html'), 'utf8');
++  assert.match(exam, /sandboxed-runtime \(added 2026-11-06/);
++  for (const f of ['labs.json', 'mirror.json']) {
++    const j = JSON.parse(readFileSync(path.join(root, 'docs/curriculum-os', f), 'utf8'));
++    const row = (j.items || j.labs).find(l => l.id === 'lab-sim-cks-sandbox-runtime');
++    assert.ok(row, f);
++    assert.equal(row.gltf, S.get(SIM).glb);
++    assert.equal(row.immersive.sim, SIM);
++    assert.equal(row.immersive.mode, '3d-first');
++    assert.match(row.summary, /no live cluster, real containerd, runsc or kernel/);
++  }
++  const m = JSON.parse(readFileSync(path.join(root, 'docs/assets/scenes/manifest.json'), 'utf8'));
++  const sc = m.scenes.find(x => x.sim === SIM);
++  assert.deepEqual([sc.gltf, sc.cert, sc.polish, sc.polishedOn], [S.get(SIM).glb, 'CKS', 'blender-cli', '2026-11-06']);
++  assert.ok(m.sims.list.includes(SIM));
++  assert.ok(!m.cka_coverage.interactive.includes(SIM), 'not counted as CKA coverage');
++  assert.deepEqual(m.cks_coverage.interactive, ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', SIM]);
++  assert.match(m.cks_coverage.covered['Minimize Microservice Vulnerabilities'], /RuntimeClass/);
++  assert.ok(!m.cks_coverage.notCovered.some(x => /^sandboxed runtimes \(gVisor \/ Kata\)$/.test(x)));
++  assert.ok(m.cks_coverage.notCovered.some(x => /Kata Containers/.test(x)), 'Kata honestly still missing');
++  assert.equal(m.cks_coverage.hostedFleet, false);
++  assert.equal(m.cks_coverage.liveUnrealHost, false);
++  assert.equal(m.sims.runtime_version, S.VERSION);
++  assert.equal(m.sims.exam.version, E.VERSION);
++  assert.equal(m.sims.cli.version, C.VERSION);
++  assert.deepEqual(m.sims.cli.packs.find(p => p.sim === SIM).tasks, ['create-runtimeclass', 'node-handler', 'blast-radius']);
++  assert.match(m.sims.cli.sandboxRuntimeNote, /No live cluster, no real containerd, runsc or kernel, no clock/);
++});
++
++test('voice: "runtime class", "g visor" and "container d" normalise to the real words', () => {
++  assert.match(C.fromSpeech('kube control get runtime class', SIM).line, /^kubectl get runtimeclass$/);
++  assert.match(C.fromSpeech('system control restart container d', SIM).line, /^systemctl restart containerd$/);
++});
+diff --git a/scripts/tests/immersive-cks-static-analysis.test.js b/scripts/tests/immersive-cks-static-analysis.test.js
+index 2d6e7826..c06cae46 100644
+--- a/scripts/tests/immersive-cks-static-analysis.test.js
++++ b/scripts/tests/immersive-cks-static-analysis.test.js
+@@ -44,11 +44,11 @@ const kubesecJson = r => JSON.parse(r.out.filter(l => !/^\(sim\)/.test(l)).join(
+ 
+ test('NEW asset: cks-static-analysis.glb is authored + Blender-polished, the fifth CKS scene; sim-* nodes hidden when secure', () => {
+   const sim = S.get(SIM);
+-  assert.equal(S.VERSION, '1.11.0');
++  assert.ok(['1.11.0', '1.12.0'].includes(S.VERSION), 'cks-static-analysis arrived in v1.11.0; v1.12.0 (2026-11-06) keeps it');
+   assert.equal(sim.cert, 'CKS');
+   assert.equal(sim.glb, '/assets/immersive/cks-static-analysis.glb');
+   assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
+-  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', SIM]);
++  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', SIM, 'cks-sandbox-runtime']);
+   const j = glbJson('assets/immersive/cks-static-analysis.glb');
+   const names = j.nodes.map(n => n.name);
+   for (const n of ['git-repo', 'manifest-file', 'field-privileged', 'field-nonroot', 'field-rootfs', 'field-resources', 'field-secret', 'field-image', 'lint-ignore', 'sim-secret-leak',
+@@ -203,19 +203,19 @@ test('honesty: unmodelled forms never invent output; help and note say simulated
+ });
+ 
+ test('CKS paper: the 7 checkpoints count for Supply Chain Security, gap link stays on cks-supply-chain, pool +7 (43)', () => {
+-  assert.equal(E.VERSION, '1.7.0');
++  assert.ok(['1.7.0', '1.8.0'].includes(E.VERSION), 'v1.8.0 (2026-11-06) keeps the static-analysis wiring');
+   const sc = E.CKS_BLUEPRINT.find(b => b.domain === 'Supply Chain Security');
+   assert.deepEqual(sc.sims, ['cks-supply-chain', SIM]);
+   for (const x of S.get(SIM).scenarios.filter(y => y.predict)) assert.equal(E.cksDomain(SIM, x.id), 'Supply Chain Security', x.id);
+   assert.ok(E.CKS_SIMS.includes(SIM));
+   assert.equal(E.pool(S, 'CKS').filter(it => it.simId === SIM).length, 7);
+-  assert.equal(E.pool(S, 'CKS').length, 43);
++  assert.ok(E.pool(S, 'CKS').length >= 43, '43 on 2026-11-05, 50 since 2026-11-06');
+   assert.ok(!E.pool(S).some(it => it.simId === SIM), 'the CKA paper never draws a CKS checkpoint');
+   for (const seed of [1, 7, 42, 2026]) {
+     const ex = E.buildExam(S, { track: 'CKS', seed });
+     assert.equal(ex.count, 8);
+     assert.equal(new Set(ex.items.map(i => i.domain)).size, 6, 'one item per official domain first (seed ' + seed + ')');
+-    assert.match(ex.honesty, /kubesec and KubeLinter run on a rules engine/);
++    assert.match(ex.honesty, /kubesec, KubeLinter and gVisor run on a rules engine/);
+   }
+   const ex2 = E.buildExam(S, { track: 'CKS', seed: 7 });
+   ex2.items.forEach(it => { const miss = it.domain === 'Supply Chain Security'; it.choice = miss ? (it.answer + 1) % 3 : it.answer; it.correct = !miss; });
+@@ -227,7 +227,7 @@ test('CKS paper: the 7 checkpoints count for Supply Chain Security, gap link sta
+ });
+ 
+ test('review: static-analysis coach cards get an honest CKS label; CKA mastery stays CKA-only', () => {
+-  assert.equal(R.VERSION, '1.3.5');
++  assert.match(R.VERSION, /^1\.3\.[56]$/);
+   const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
+   assert.equal(cards.length, 20);
+   assert.ok(cards.every(c => c.domain === 'CKS · Supply chain (static analysis)'));
+@@ -255,7 +255,7 @@ test('wiring: /immersive/ host, exam lobby copy, curriculum rows, manifest (new
+   assert.deepEqual([sc.gltf, sc.cert, sc.polish, sc.polishedOn], [S.get(SIM).glb, 'CKS', 'blender-cli', '2026-11-05']);
+   assert.ok(m.sims.list.includes(SIM));
+   assert.ok(!m.cka_coverage.interactive.includes(SIM), 'not counted as CKA coverage');
+-  assert.deepEqual(m.cks_coverage.interactive, ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', SIM]);
++  assert.deepEqual(m.cks_coverage.interactive.slice(0, 5), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', SIM]);
+   assert.match(m.cks_coverage.covered['Supply Chain Security'], /kubesec and KubeLinter/);
+   assert.ok(!m.cks_coverage.notCovered.some(x => /^static analysis of manifests \(kubesec \/ KubeLinter\)/.test(x)));
+   assert.ok(m.cks_coverage.notCovered.some(x => /keyless \(Sigstore OIDC\) signing/.test(x)), 'keyless signing still honestly missing');
+diff --git a/scripts/tests/immersive-cks-supply-chain.test.js b/scripts/tests/immersive-cks-supply-chain.test.js
+index 2608410c..442d4f7f 100644
+--- a/scripts/tests/immersive-cks-supply-chain.test.js
++++ b/scripts/tests/immersive-cks-supply-chain.test.js
+@@ -41,7 +41,7 @@ function glbJson(rel) {
+ 
+ test('NEW asset: cks-supply-chain.glb is authored + Blender-polished, the second CKS scene; sim-* nodes hidden when secure', () => {
+   const sim = S.get(SIM);
+-  assert.ok(['1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'cks-supply-chain arrived in v1.8.0; v1.9.0 (2026-11-03) keeps it');
++  assert.ok(['1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'cks-supply-chain arrived in v1.8.0; v1.9.0 (2026-11-03) keeps it');
+   assert.equal(sim.cert, 'CKS');
+   assert.equal(sim.glb, '/assets/immersive/cks-supply-chain.glb');
+   assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
+@@ -234,7 +234,7 @@ test('honesty: unmodelled trivy/cosign/kubectl forms never invent output; help a
+ });
+ 
+ test('CKS paper: Supply Chain Security now has evidence — 6/6 domains, 100% coverage, gap links to the new drill', () => {
+-  assert.ok(['1.4.0', '1.5.0', '1.6.0', '1.7.0'].includes(E.VERSION));
++  assert.ok(['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].includes(E.VERSION));
+   assert.equal(E.CKS_BLUEPRINT.find(b => b.domain === 'Supply Chain Security').sims[0], SIM, 'gap link stays on the supply-chain drill (cks-static-analysis joined the domain on 2026-11-05)');
+   for (const sc of S.get(SIM).scenarios.filter(x => x.predict)) assert.equal(E.cksDomain(SIM, sc.id), 'Supply Chain Security');
+   assert.ok(E.CKS_SIMS.includes(SIM));
+@@ -257,7 +257,7 @@ test('CKS paper: Supply Chain Security now has evidence — 6/6 domains, 100% co
+ });
+ 
+ test('review: supply-chain coach cards get an honest CKS label; CKA mastery stays CKA-only', () => {
+-  assert.match(R.VERSION, /^1\.3\.[2345]$/);
++  assert.match(R.VERSION, /^1\.3\.[23456]$/);
+   const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
+   assert.equal(cards.length, 22);
+   assert.ok(cards.every(c => c.domain === 'CKS · Supply chain security'));
+diff --git a/scripts/tests/immersive-cli-packs.test.js b/scripts/tests/immersive-cli-packs.test.js
+index 4751b756..2a52bb89 100644
+--- a/scripts/tests/immersive-cli-packs.test.js
++++ b/scripts/tests/immersive-cli-packs.test.js
+@@ -259,7 +259,7 @@ test('analytics stay verb-level: the player never puts command text in CLI card
+   for (const v of voice) assert.doesNotMatch(v, /line|cmd|hint|transcript|text/);
+ });
+ 
+-test('review replay never gives a free pass: replaying steps 1..i-1 lands exactly on step i (not done) for every step (99 on 2026-10-20, 136 on 2026-10-21, 160 on 2026-10-22, 184 on 2026-10-23, 226 on 2026-10-27, 255 on 2026-10-29, 277 on 2026-11-02, 293 on 2026-11-03, 311 on 2026-11-04, 331 since 2026-11-05)', () => {
++test('review replay never gives a free pass: replaying steps 1..i-1 lands exactly on step i (not done) for every step (99 on 2026-10-20, 136 on 2026-10-21, 160 on 2026-10-22, 184 on 2026-10-23, 226 on 2026-10-27, 255 on 2026-10-29, 277 on 2026-11-02, 293 on 2026-11-03, 311 on 2026-11-04, 331 on 2026-11-05, 353 since 2026-11-06)', () => {
+   let n = 0;
+   for (const id of C.list()) for (const tk of C.pack(id).tasks) for (let i = 0; i < tk.steps.length; i++) {
+     const s = session(id, tk.id);
+@@ -269,5 +269,5 @@ test('review replay never gives a free pass: replaying steps 1..i-1 lands exactl
+     assert.equal(st.steps[i].done, false, `${id}/${tk.id} step ${i + 1} still for the learner`);
+     n++;
+   }
+-  assert.equal(n, 331);
++  assert.equal(n, 353);
+ });
+diff --git a/scripts/tests/immersive-cli.test.js b/scripts/tests/immersive-cli.test.js
+index 983d5055..789d4f8a 100644
+--- a/scripts/tests/immersive-cli.test.js
++++ b/scripts/tests/immersive-cli.test.js
+@@ -29,11 +29,11 @@ function session(sim, taskId) {
+   };
+ }
+ 
+-test('exports v1.11.0 with an honest simulated-shell label and packs only for sims that exist', () => {
+-  assert.equal(C.VERSION, '1.11.0');
++test('exports v1.12.0 with an honest simulated-shell label and packs only for sims that exist', () => {
++  assert.equal(C.VERSION, '1.12.0');
+   assert.match(C.honesty, /Simulated shell/);
+   assert.match(C.honesty, /Not a real shell, not a cluster, no AWS account, no hosted lab fleet/);
+-  assert.deepEqual(C.list().sort(), ['aws-az-failure', 'cks-cluster-hardening', 'cks-pod-security', 'cks-runtime-security', 'cks-static-analysis', 'cks-supply-chain', 'cni-network', 'config-propagation', 'control-plane-failure', 'etcd-quorum', 'gateway-api', 'hpa-scale', 'ingress-routing', 'mesh-mtls', 'netpol-isolation', 'node-troubleshoot', 'rbac-authz', 'sched-taints', 'service-dns', 'storage-csi']);
++  assert.deepEqual(C.list().sort(), ['aws-az-failure', 'cks-cluster-hardening', 'cks-pod-security', 'cks-runtime-security', 'cks-sandbox-runtime', 'cks-static-analysis', 'cks-supply-chain', 'cni-network', 'config-propagation', 'control-plane-failure', 'etcd-quorum', 'gateway-api', 'hpa-scale', 'ingress-routing', 'mesh-mtls', 'netpol-isolation', 'node-troubleshoot', 'rbac-authz', 'sched-taints', 'service-dns', 'storage-csi']);
+   for (const id of C.list()) {
+     assert.ok(S.get(id), id + ' has a rules-engine sim');
+     const p = C.pack(id);
+diff --git a/scripts/tests/immersive-cni-mesh.test.js b/scripts/tests/immersive-cni-mesh.test.js
+index e7718459..13edf1ea 100644
+--- a/scripts/tests/immersive-cni-mesh.test.js
++++ b/scripts/tests/immersive-cni-mesh.test.js
+@@ -34,8 +34,8 @@ function session(sim, taskId, extra) {
+ }
+ 
+ test('v1.6.0: two new packs (3 tasks each) on the EXISTING authored assets — no new .glb, no rules-engine change', () => {
+-  assert.ok(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(C.VERSION), 'CNI + mesh packs arrived in CLI v1.6.0; v1.7.0 (2026-10-29, + CKS pack) and v1.8.0 (2026-11-02, + CKS supply-chain pack) keep them');
+-  assert.ok(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'no rules-engine change for these packs (v1.7.0 / v1.8.0 only add CKS drills)');
++  assert.ok(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(C.VERSION), 'CNI + mesh packs arrived in CLI v1.6.0; v1.7.0 (2026-10-29, + CKS pack) and v1.8.0 (2026-11-02, + CKS supply-chain pack) keep them');
++  assert.ok(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'no rules-engine change for these packs (v1.7.0 / v1.8.0 only add CKS drills)');
+   assert.deepEqual(C.pack(CNI).tasks.map(t => t.id), ['no-cni', 'cidr-overlap', 'no-kube-proxy']);
+   assert.deepEqual(C.pack(MESH).tasks.map(t => t.id), ['strict-reset', 'permissive-to-strict', 'istiod-down']);
+   assert.equal(S.get(CNI).glb, '/assets/immersive/cni-pod-network.glb');
+@@ -231,7 +231,7 @@ test('scope + wiring: mesh stays off the graded CKA paper, CNI stays Services &
+   assert.deepEqual(m.sims.cli.packs.find(p => p.sim === CNI).tasks, ['no-cni', 'cidr-overlap', 'no-kube-proxy']);
+   assert.match(m.sims.cli.cniNote, /No live cluster, no real Calico, no VPC routing, no clock/);
+   assert.match(m.sims.cli.meshNote, /no live mesh, no real Envoy or istiod/);
+-  assert.match(m.sims.player, /(1[5-9]|20) packs/);
++  assert.match(m.sims.player, /(1[5-9]|2[01]) packs/);
+   assert.equal(m.cka_coverage.liveUnrealHost, false);
+   assert.equal(m.cka_coverage.hostedFleet, false);
+   const html = readFileSync(path.join(root, 'docs/immersive/index.html'), 'utf8');
+diff --git a/scripts/tests/immersive-gateway-config.test.js b/scripts/tests/immersive-gateway-config.test.js
+index 1487bd02..e14bd9c1 100644
+--- a/scripts/tests/immersive-gateway-config.test.js
++++ b/scripts/tests/immersive-gateway-config.test.js
+@@ -36,7 +36,7 @@ const status = r => (/^HTTP\/2 (\d+)/.exec(r.out[0]) || [])[1];
+ /* ── Gateway API rules engine ─────────────────────────────────────────────── */
+ test('gateway-api sim: Gateway API spec semantics over the SAME authored ingress-gateway.glb', () => {
+   const sim = S.get('gateway-api');
+-  assert.ok(['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'gateway-api arrived in v1.4.0; v1.5.0 (2026-10-22) – v1.11.0 (2026-11-05) keep it');
++  assert.ok(['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'gateway-api arrived in v1.4.0; v1.5.0 (2026-10-22) – v1.11.0 (2026-11-05) keep it');
+   assert.equal(sim.glb, S.get('ingress-routing').glb, 'no new asset — the Blender-polished ingress-gateway.glb read as Gateway API');
+   const at = set => S.gatewayDecide(S.merge(sim.initial, set));
+   const codes = set => at(set).clients.map(c => c.status);
+@@ -193,20 +193,20 @@ test('Secret pack: missing secretKeyRef key → CreateContainerConfigError with
+   assert.doesNotMatch(out, /s3cr3t/);
+ });
+ 
+-test('pack totals: 20 packs · 62 tasks · 331 steps (19 · 59 · 311 on 2026-11-04; 18 · 56 · 293 on 2026-11-03; 17 · 53 · 277 on 2026-11-02; 16 · 49 · 255 on 2026-10-29; 15 · 44 · 226 on 2026-10-27; 11 · 30 · 136 on 2026-10-21; 12 · 34 · 160 on 2026-10-22; 13 · 38 · 184 on 2026-10-23); every new step focuses real nodes in its own authored .glb', () => {
++test('pack totals: 21 packs · 65 tasks · 353 steps (20 · 62 · 331 on 2026-11-05; 19 · 59 · 311 on 2026-11-04; 18 · 56 · 293 on 2026-11-03; 17 · 53 · 277 on 2026-11-02; 16 · 49 · 255 on 2026-10-29; 15 · 44 · 226 on 2026-10-27; 11 · 30 · 136 on 2026-10-21; 12 · 34 · 160 on 2026-10-22; 13 · 38 · 184 on 2026-10-23); every new step focuses real nodes in its own authored .glb', () => {
+   const tasks = C.list().reduce((n, id) => n + C.pack(id).tasks.length, 0);
+   const steps = C.list().reduce((n, id) => n + C.pack(id).tasks.reduce((m, t) => m + t.steps.length, 0), 0);
+-  assert.deepEqual([C.list().length, tasks, steps], [20, 62, 331]);
++  assert.deepEqual([C.list().length, tasks, steps], [21, 65, 353]);
+   assert.equal(C.pack('gateway-api').tasks.length, 4);
+   assert.equal(C.pack('config-propagation').tasks.length, 3);
+   const m = JSON.parse(readFileSync(path.join(root, 'docs/assets/scenes/manifest.json'), 'utf8'));
+   assert.match(m.sims.cli.gatewayNote, /not a live Gateway/);
+-  assert.match(m.sims.player, /20 packs/);
++  assert.match(m.sims.player, /21 packs/);
+ });
+ 
+ /* ── Official CKA blueprint ───────────────────────────────────────────────── */
+ test('blueprint: the 5 published CNCF CKA domains and weights; every CKA drill maps to exactly one', () => {
+-  assert.ok(['1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'].includes(E.VERSION), 'CKA blueprint since v1.2.0; v1.3.0 (2026-10-29) adds the CKS track and v1.4.0 (2026-11-02) its supply-chain drill; both keep it');
++  assert.ok(['1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].includes(E.VERSION), 'CKA blueprint since v1.2.0; v1.3.0 (2026-10-29) adds the CKS track and v1.4.0 (2026-11-02) its supply-chain drill; both keep it');
+   assert.deepEqual(E.BLUEPRINT.map(b => [b.domain, b.weight]), [
+     ['Troubleshooting', 30], ['Cluster Architecture, Installation & Configuration', 25], ['Services & Networking', 20], ['Workloads & Scheduling', 15], ['Storage', 10]]);
+   assert.equal(E.BLUEPRINT.reduce((n, b) => n + b.weight, 0), 100);
+diff --git a/scripts/tests/immersive-node-troubleshoot.test.js b/scripts/tests/immersive-node-troubleshoot.test.js
+index bcbe35e6..6e67b8eb 100644
+--- a/scripts/tests/immersive-node-troubleshoot.test.js
++++ b/scripts/tests/immersive-node-troubleshoot.test.js
+@@ -62,7 +62,7 @@ test('NEW asset: node-troubleshoot.glb is authored + Blender-polished, keeps nam
+ test('rules engine: kubelet / runtime / CNI / disk pressure follow documented node behaviour', () => {
+   const sim = S.get(SIM);
+   const at = set => S.nodeDecide(S.merge(sim.initial, set));
+-  assert.ok(['1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'node-troubleshoot arrived in v1.5.0; v1.6.0 – v1.8.0 keep it');
++  assert.ok(['1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'node-troubleshoot arrived in v1.5.0; v1.6.0 – v1.8.0 keep it');
+   assert.equal(at({}).ready, 'True');
+   assert.equal(sim.derive(sim.initial).verdict, 'healthy');
+   const k203 = at({ execLoaded: false, execOnDisk: false });
+diff --git a/scripts/tests/immersive-review.test.js b/scripts/tests/immersive-review.test.js
+index e384defe..a579c824 100644
+--- a/scripts/tests/immersive-review.test.js
++++ b/scripts/tests/immersive-review.test.js
+@@ -165,7 +165,7 @@ test('adaptive exam: focus sims fill ≥60% of the paper; no focus = unchanged v
+   assert.ok(new Set(ad.items.map(i => i.simId)).size >= 6, 'still keeps cross-domain coverage');
+   assert.equal(new Set(ad.items.map(i => i.simId + '::' + i.scenarioId)).size, 10, 'no duplicate checkpoints');
+   assert.deepEqual([...ad.focus].sort(), [...focus].sort());
+-  assert.match(E.VERSION, /^1\.[1234567]\./);
++  assert.match(E.VERSION, /^1\.[12345678]\./);
+ });
+ 
+ test('review page + wiring: relative assets, honest copy, drills feed the loop but exam/review stages do not double-count', () => {
+diff --git a/scripts/tests/immersive-service-dns.test.js b/scripts/tests/immersive-service-dns.test.js
+index 02d682ca..b72568bc 100644
+--- a/scripts/tests/immersive-service-dns.test.js
++++ b/scripts/tests/immersive-service-dns.test.js
+@@ -75,7 +75,7 @@ test('resolver: resolv.conf search list + ndots:5 — short names stay in the na
+ test('rules engine: Service / EndpointSlice / kube-proxy / CoreDNS / NetworkPolicy semantics', () => {
+   const sim = S.get(SIM);
+   const at = set => S.serviceDnsDecide(S.merge(sim.initial, set));
+-  assert.ok(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'service-dns arrived in v1.6.0; v1.7.0 (2026-10-29) and v1.8.0 (2026-11-02) keep it');
++  assert.ok(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'service-dns arrived in v1.6.0; v1.7.0 (2026-10-29) and v1.8.0 (2026-11-02) keep it');
+   assert.equal(sim.derive(sim.initial).verdict, 'healthy');
+   const sel = at({ selectorOk: false });
+   assert.equal(sel.endpoints, 0);
+diff --git a/scripts/tests/immersive-sims.test.js b/scripts/tests/immersive-sims.test.js
+index 125f9476..130aef5d 100644
+--- a/scripts/tests/immersive-sims.test.js
++++ b/scripts/tests/immersive-sims.test.js
+@@ -324,7 +324,7 @@ test('2026-10-08 drills: keyed answers are not all the same index, and every new
+ });
+ 
+ test('2026-10-19 (#24 Codex review): every verdict any sim can derive has a tone, and unsafe verdicts are never "ok"', () => {
+-  assert.ok(['1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0'].includes(S.VERSION), 'v1.3.0 verdict tones carried into v1.4.0 – v1.10.0');
++  assert.ok(['1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0'].includes(S.VERSION), 'v1.3.0 verdict tones carried into v1.4.0 – v1.10.0');
+   const seen = new Set();
+   for (const id of S.list()) {
+     const sim = S.get(id);

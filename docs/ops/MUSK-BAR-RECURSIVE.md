@@ -1,7 +1,44 @@
 # Musk bar — recursive scorecard
 
-_Last updated: 2026-11-13 ~morning EST (America/New_York)._  
+_Last updated: 2026-12-09 ~morning EST (America/New_York)._  
 _Live:_ https://interstitiumlabs.dev
+
+## Verdict — 2026-12-09 Musk-bar pass
+
+| Checkpoint | Impressed? | Why |
+|---|:---:|---|
+| Recursive question | Asked | Would Elon be impressed by THIS mediocrity? **Three CKS gaps had sat in the manifest's notCovered list for a month: Kata Containers, keyless (Sigstore OIDC) signing and Dockerfile linting.** The 2026-11-11 and 2026-11-13 passes both named them as the next cheapest wins. KodeKloud teaches gVisor and Kata as videos plus one runtimes lab and lists no keyless or hadolint lab; killer.sh's public scenario list names admission controllers and scanners but not keyless or hadolint. |
+| After this ship | **Closer / still NO** | **Kata + image trust** (`il-immersive-sims.js` v1.14.0, `il-immersive-cli.js` v1.15.0, `il-immersive-exam.js` v1.9.0, `il-immersive-review.js` v1.4.1, `il-immersive-cks-paper.js` v1.4.0). A **new authored scene**, `cks-image-trust.glb` (kit-v2 + Blender CLI 4.2.3 polish), is the seventh CKS drill: Dockerfile → hadolint → CI lint gate → OIDC → Fulcio → Rekor → registry → policy-controller → namespace → pod, with 7 predict checkpoints and a 3-task CLI pack (hadolint-gate 8 steps, keyless-verify 5, admission-keyless 8). `cks-sandbox-runtime.glb` is re-authored with a **node03 Kata bay** (RuntimeClass kata-qemu, `/dev/kvm`, the VM's own kernel), 2 more checkpoints and a 10-step `kata-vm` task. Every task is graded on real state/events of the rules engine; the hands-on CKS paper grows 24 → 28 tasks, all name-varied. |
+| Fake YES risk | Rejected | Still a **simulated shell over a rules engine**: no real hadolint, registry, Fulcio, Rekor, OIDC provider, policy-controller, KVM or Kata, and no clock (the certificate is "expired" by state, not by time). Only three hadolint rules (DL3007, DL3020, DL3002) are modelled. Kata covers one hypervisor (QEMU) and one failure (no `/dev/kvm`). |
+
+**Musk YES? NO — Closer.** The blockers are unchanged: **(B) a live UE Pixel Streaming host** and **(C) a hosted lab fleet / real cluster sandbox**. Next cheapest wins:
+- fault variants for the other CKS domains (a second Falco rule fault, a second NetworkPolicy fault, a second keyless fault such as a wrong issuer), so the 25 name-varied tasks also change their staged fault
+- bind ssh hosts to contexts too, so the kube-bench tasks also need the right cluster
+- Ingress TLS / node metadata protection and Cilium pod-to-pod encryption (new authored scene)
+- syncing the Notion Labs rows for the CKS drills and the CKS paper (Notion untouched by these passes)
+
+## Competitor benchmark (2026-12-09)
+
+| Competitor | Kata / gVisor RuntimeClass | cosign verify + admission policy | hadolint | Interstitium after this pass |
+|---|---|---|---|---|
+| KodeKloud (CKS course) | gVisor (about 5 min) and Kata (about 2 min) lectures plus one "Using Runtimes in Kubernetes" lab | Supply-chain labs on ImagePolicyWebhook, kubesec, Trivy, KubeLinter, SBOM; no keyless cosign lab listed | No hadolint lab listed | Typed Kata failure (no `/dev/kvm`), a selector that does not move a bound pod, the VM kernel and a contained PoC; keyless verify with the identity-mismatch trap; policy-controller opt-in namespace; hadolint threshold bypass in CI |
+| killer.sh (CKS simulator) | gVisor RuntimeClass tasks on real clusters | Admission controllers and image scanners on real clusters; keyless not listed publicly | Not listed publicly | Real clusters beat us on fidelity. We beat them on breadth of graded failure modes and seeded variants: their two question sets are fixed. |
+
+**One concrete way we beat both:** the graded traps are the mistakes that pass silently in real life: a ClusterImagePolicy that checks nothing because the namespace is not opted in, a `--failure-threshold error` that ships a root image through a "linted" pipeline, a wildcard identity that admits a feature-branch build. Each is a checkpoint you must reproduce and fix by typing, over an authored 3D scene that lights up the failing hop. **Honest weakness:** simulated shell, not a live cluster.
+
+_KodeKloud and killer.sh facts come from their public course and product pages, read during this pass; an unlisted lab may still exist behind a login._
+
+## Shipped this pass (2026-12-09)
+
+1. `il-immersive-sims.js` v1.14.0: `cks-image-trust` (`cksTrustDecide`, `itLint`, `IT_LINT`, 9 toggles, 7 scenarios + heal) and Kata in `cksSandboxDecide` (`useKata`, `kataRC`, `kataSelector`, `kataStale`; phases `kata-no-kvm` / `running-kata`; 2 toggles, 2 scenarios).
+2. `il-immersive-cli.js` v1.15.0: `itPack` (hadolint, `./ci/release.sh` with keyless `cosign sign`, `sed -i` on the job and Dockerfile, keyless `cosign verify`, `rekor-cli search/get`, ClusterImagePolicy apply, namespace label, admission denials) and the `kata-vm` task; coach tips and focus regexes on authored nodes; voice "hado lint" / "rekor cli".
+3. `il-immersive-exam.js` v1.9.0 (pool 50 → 59), `il-immersive-review.js` v1.4.1 (CKS label), `il-immersive-cks-paper.js` v1.4.0 (+4 incidents with command-free tickets and name variants).
+4. Assets: NEW `cks-image-trust.glb`, re-authored `cks-sandbox-runtime.glb` (both Blender CLI 4.2.3 polished on the box). Manifest, labs/mirror rows, `/immersive/`, exam and CKS page copy.
+5. Tests: unit 297 → 309 (`immersive-cks-image-trust.test.js` +10, Kata +2 in the sandbox test); browser checks +3 (image-trust predict, admission-keyless typed end to end, image-trust + Kata toggles).
+
+---
+
+_Prior pass archived below (2026-11-13)._
 
 ## Verdict — 2026-11-13 Musk-bar pass
 

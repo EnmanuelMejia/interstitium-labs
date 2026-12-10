@@ -55,7 +55,7 @@ function terminal(inc, pairs, kube) {
 }
 
 test('CLI v1.14.0 kubeContext: kubectl config get-contexts / current-context / use-context / view answer from the paper kubeconfig', () => {
-  assert.equal(C.VERSION, '1.14.0');
+  assert.ok(['1.14.0', '1.15.0'].includes(C.VERSION), 'kubeContext since v1.14.0; v1.15.0 (2026-12-09, image trust) keeps it');
   assert.equal(typeof C.kubeContext, 'function');
   const kc = KC();
   const g = C.kubeContext('kubectl config get-contexts', kc);
@@ -111,7 +111,7 @@ test('CLI v1.14.0 kubeContext: kubectl on another context reaches an empty stand
 });
 
 test('paper v1.3.0 contexts: one seeded context per scene + a decoy no task uses; task, name and fault draws unchanged; ?contexts=0 off', () => {
-  assert.equal(K.VERSION, '1.3.0');
+  assert.ok(['1.3.0', '1.4.0'].includes(K.VERSION), 'contexts since v1.3.0; v1.4.0 (2026-12-09, +4 tasks) keeps them');
   assert.equal(K.CONTEXT_POOL.length, 10);
   assert.equal(new Set(K.CONTEXT_POOL).size, 10);
   for (let seed = 1; seed <= 60; seed++) {
@@ -194,17 +194,18 @@ test('every bank task (every fault): the solution typed on the wrong context ver
   assert.ok(kubectlTasks > 0 && kubectlFree.length > 0);
 });
 
-test('scope, counted: 17 of the 28 paper task variants (24 tasks + 4 extra faults) use kubectl and are context-bound; the 11 kube-bench / CI-runner ones are not', () => {
+test('scope, counted: 19 of the 32 paper task variants (28 tasks + 4 extra faults) use kubectl and are context-bound; the 13 kube-bench / CI-runner / cosign ones are not (17 of 28 before 2026-12-09)', () => {
   const all = new Map();
   for (const x of K.INCIDENTS) for (const f of (K.FAULTS[x.id] || [{ taskId: x.taskId }])) {
     const tk = C.task(x.simId, f.taskId);
     all.set(x.simId + ':' + f.taskId, tk.steps.flatMap((s) => split(s.hint)).some(isKubectl));
   }
-  assert.equal(all.size, 28);
-  assert.equal([...all.values()].filter(Boolean).length, 17);
+  assert.equal(all.size, 32, '28 before 2026-12-09 (+ kata-vm, hadolint-gate, keyless-verify, admission-keyless)');
+  assert.equal([...all.values()].filter(Boolean).length, 19, 'kata-vm and admission-keyless use kubectl');
   assert.deepEqual([...all].filter(([, v]) => !v).map(([k]) => k).sort(), [
     'cks-cluster-hardening:control-plane', 'cks-cluster-hardening:kubelet-auth', 'cks-cluster-hardening:readonly-port', 'cks-cluster-hardening:split-hardening',
     'cks-cluster-hardening:worker-authz', 'cks-cluster-hardening:worker-kubelet', 'cks-cluster-hardening:worker-readonly',
+    'cks-image-trust:hadolint-gate', 'cks-image-trust:keyless-verify',
     'cks-static-analysis:kube-linter', 'cks-static-analysis:kubesec-gate', 'cks-supply-chain:sbom', 'cks-supply-chain:scan-gate']);
 });
 

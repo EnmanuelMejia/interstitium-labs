@@ -546,13 +546,13 @@
     },
     {
       "id": "lab-sim-cks-sandbox-runtime",
-      "name": "CKS Microservice Vulnerabilities Drill: sandboxed container runtimes \u2014 RuntimeClass, the containerd handler, scheduling, overhead, gVisor vs a host-kernel bug (interactive 3D)",
+      "name": "CKS Microservice Vulnerabilities Drill: sandboxed container runtimes \u2014 RuntimeClass, the containerd handler, scheduling, overhead, gVisor vs a host-kernel bug, Kata Containers VMs (interactive 3D)",
       "slug": "lab-sim-cks-sandbox-runtime",
       "lang": "EN",
       "publishStatus": "published",
       "kind": "sim",
       "trackSlug": "k8s-cka-exceed",
-      "summary": "Sixth CKS drill: Minimize Microservice Vulnerabilities (20% of the CKS), sandboxed container runtimes. Covered: a RuntimeClass that does not exist is rejected when the ReplicaSet creates the pod (no silent runc fallback), a handler missing from containerd's config stalls the sandbox with FailedCreatePodSandBox because nothing in the control plane checks nodes, a RuntimeClass without scheduling.nodeSelector lets the scheduler pick a node that has no runsc, overhead.podFixed is counted by the scheduler, a host-kernel bug is a container escape under runc but not through gVisor's Sentry, and uname -r / dmesg inside the pod show which kernel it really got. Runs on a new authored glTF, with a 3-task simulated CLI lab (kubectl get|describe runtimeclass, apply -f, rollout restart, get pods -o wide / describe pod / get events, containerd config.toml with sed -i and systemctl restart containerd, uname -r and dmesg in the pod) and the timed CKS paper. Rules engine; no live cluster, real containerd, runsc or kernel.",
+      "summary": "Sixth CKS drill: Minimize Microservice Vulnerabilities (20% of the CKS), sandboxed container runtimes. Covered: a RuntimeClass that does not exist is rejected when the ReplicaSet creates the pod (no silent runc fallback), a handler missing from containerd's config stalls the sandbox with FailedCreatePodSandBox because nothing in the control plane checks nodes, a RuntimeClass without scheduling.nodeSelector lets the scheduler pick a node that has no runsc, overhead.podFixed is counted by the scheduler, a host-kernel bug is a container escape under runc but not through gVisor's Sentry, and uname -r / dmesg inside the pod show which kernel it really got. Runs on a new authored glTF, with a 4-task simulated CLI lab (kubectl get|describe runtimeclass, apply -f, rollout restart, get pods -o wide / describe pod / get events, containerd config.toml with sed -i and systemctl restart containerd, uname -r and dmesg in the pod) and the timed CKS paper. Rules engine; no live cluster, real containerd, runsc or kernel. Since 2026-12-09 a fourth task moves the pod into a Kata Containers VM: RuntimeClass kata-qemu fails with FailedCreatePodSandBox on node01 because it has no /dev/kvm, kata-deploy labels only node03 (bare metal), a scheduling.nodeSelector added to the RuntimeClass applies only to pods created after it (roll the Deployment), and uname -r / dmesg inside the pod show the VM's own kernel; no real KVM, QEMU or Kata either.",
       "surfaceUrl": "/immersive/#cks-sandbox-runtime",
       "immersive": {
         "mode": "3d-first",
@@ -565,6 +565,28 @@
         "sim": "cks-sandbox-runtime"
       },
       "gltf": "/assets/immersive/cks-sandbox-runtime.glb"
+    },
+    {
+      "id": "lab-sim-cks-image-trust",
+      "name": "CKS Supply Chain Drill: image trust \u2014 hadolint as a CI gate, Sigstore keyless signing (OIDC, Fulcio, Rekor), keyless cosign verify, policy-controller admission (interactive 3D)",
+      "slug": "lab-sim-cks-image-trust",
+      "lang": "EN",
+      "publishStatus": "published",
+      "kind": "sim",
+      "trackSlug": "k8s-cka-exceed",
+      "summary": "Seventh CKS drill: Supply Chain Security (20% of the CKS), image trust from Dockerfile to admission. Covered: hadolint's default failure threshold fails on any finding (DL3007 :latest, DL3020 ADD, DL3002 last USER root), --failure-threshold error lets warning-level root images through a CI gate; keyless signing ties a signature to an OIDC identity through a 10-minute Fulcio certificate, and Rekor's inclusion time is why it still verifies after the certificate expires; cosign verify without --certificate-identity and --certificate-oidc-issuer verifies nothing; a release-candidate built on a feature branch is signed by a different identity; a ClusterImagePolicy with a wildcard identity admits any workflow in the org; the Sigstore policy-controller checks nothing in a namespace without the policy.sigstore.dev/include=true label. Runs on a new authored glTF, with a 3-task simulated CLI lab (hadolint, the release job, cosign verify, rekor-cli search / get, kubectl apply / label namespace / get clusterimagepolicy) and the timed CKS paper. Rules engine; no live cluster, real hadolint, registry, Fulcio, Rekor, OIDC provider or policy-controller.",
+      "surfaceUrl": "/immersive/#cks-image-trust",
+      "immersive": {
+        "mode": "3d-first",
+        "engine": "gltf",
+        "asset": "/assets/immersive/cks-image-trust.glb",
+        "captions": true,
+        "fallback": "reduced-motion",
+        "webgpu": true,
+        "frontier": "cks-image-trust",
+        "sim": "cks-image-trust"
+      },
+      "gltf": "/assets/immersive/cks-image-trust.glb"
     }
   ]
 }

@@ -79,7 +79,7 @@ await check('/immersive/: every authored-glb stage renders authored meshes; WebG
 for (const [sim, scenario, expectVerdict] of [['aws-az-failure', 'single-az-db', 'down'], ['iam-eval', 'deny-wins', 'explicit-deny'], ['etcd-quorum', 'lose-two', 'down'],
   ['netpol-isolation', 'flannel', 'down'], ['rbac-authz', 'clusterrole-rb', 'degraded'], ['sched-taints', 'untaint', 'healthy'], ['hpa-scale', 'cap', 'degraded'],
   ['storage-csi', 'reclaim-retain', 'released'], ['ingress-routing', 'no-endpoints', 'degraded'], ['gateway-api', 'no-refgrant', 'degraded'], ['config-propagation', 'missing-key', 'down'],
-  ['cni-network', 'no-cni', 'down'], ['mesh-mtls', 'strict-plain', 'down'], ['control-plane-failure', 'api-down', 'down'], ['node-troubleshoot', 'disk-pressure', 'degraded'], ['service-dns', 'corefile', 'down'], ['cks-pod-security', 'rbac-admin', 'exposed'], ['cks-supply-chain', 'critical-cve', 'exposed'], ['cks-runtime-security', 'falco-alert', 'exposed'], ['cks-cluster-hardening', 'no-restart', 'exposed'], ['cks-static-analysis', 'no-gate', 'exposed'], ['cks-sandbox-runtime', 'runc-kernel-bug', 'exposed']]) {
+  ['cni-network', 'no-cni', 'down'], ['mesh-mtls', 'strict-plain', 'down'], ['control-plane-failure', 'api-down', 'down'], ['node-troubleshoot', 'disk-pressure', 'degraded'], ['service-dns', 'corefile', 'down'], ['cks-pod-security', 'rbac-admin', 'exposed'], ['cks-supply-chain', 'critical-cve', 'exposed'], ['cks-runtime-security', 'falco-alert', 'exposed'], ['cks-cluster-hardening', 'no-restart', 'exposed'], ['cks-static-analysis', 'no-gate', 'exposed'], ['cks-sandbox-runtime', 'runc-kernel-bug', 'exposed'], ['cks-image-trust', 'ns-not-included', 'exposed']]) {
   await check(`sim ${sim}: predict → reveal changes scene state (${scenario} → ${expectVerdict})`, async () => {
     const { page, errors } = await open('/immersive/');
     await page.locator(`[data-il-sim="${sim}"]`).scrollIntoViewIfNeeded();
@@ -276,14 +276,14 @@ await check('/immersive/exam/: CKS paper (8 · 12:00) scores the 6 official CKS 
     await page.waitForFunction(n => document.querySelector('[data-il-exam-progress]').textContent === 'Q ' + n + '/8', i + 1, { timeout: 30000 });
     await page.locator('[data-il-exam-option]').first().waitFor({ timeout: 30000 });
     const k = await keyFor(page, await page.locator('[data-il-exam-q]').textContent());
-    assert.ok(k && ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'cks-sandbox-runtime', 'netpol-isolation', 'rbac-authz'].includes(k.sim), 'CKS pool only: ' + (k && k.sim));
+    assert.ok(k && ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', 'cks-sandbox-runtime', 'cks-image-trust', 'netpol-isolation', 'rbac-authz'].includes(k.sim), 'CKS pool only: ' + (k && k.sim));
     sims.add(k.sim);
     await page.locator(`[data-il-exam-option="${k.answer}"]`).click();
   }
   await page.locator('[data-il-exam-done]:not([hidden])').waitFor({ timeout: 15000 });
   /* Two drills now feed Minimize Microservice Vulnerabilities and Supply Chain Security, and each domain draws one of its own checkpoints, so assert the domain's drills, not one named drill. */
   assert.ok(sims.has('cks-pod-security') || sims.has('cks-sandbox-runtime'), 'a Minimize Microservice Vulnerabilities drill is on the paper');
-  assert.ok(sims.has('cks-supply-chain') || sims.has('cks-static-analysis'), 'a Supply Chain Security drill is on the paper');
+  assert.ok(sims.has('cks-supply-chain') || sims.has('cks-static-analysis') || sims.has('cks-image-trust'), 'a Supply Chain Security drill is on the paper');
   assert.equal(await page.locator('html').getAttribute('data-il-exam-score'), '8/8');
   assert.equal(await page.locator('[data-il-exam-blueprint] tbody tr').count(), 6);
   assert.doesNotMatch(await page.locator('[data-il-exam-bp-domain="Supply Chain Security"]').textContent(), /not on this paper/);
@@ -925,7 +925,7 @@ await check('prefers-reduced-motion (#24 Codex review): drills keep scenarios, p
     terminals: document.querySelectorAll('details[data-il-cli]').length
   }));
   assert.ok(info.ready >= 13, 'reduced-motion drills mounted: ' + info.ready);
-  assert.equal(info.terminals, 21, 'CLI terminals still mount (21 packs since 2026-11-06)');
+  assert.equal(info.terminals, 22, 'CLI terminals still mount (22 packs since 2026-12-09)');
   const host = page.locator('[data-il-sim-ready="storage-csi"]');
   await host.scrollIntoViewIfNeeded();
   assert.ok(await host.locator('.il-immersive__sim').isVisible(), 'drill panel visible');
@@ -1552,6 +1552,62 @@ await check('CKS sandbox toggles (2026-11-06): RuntimeClass off → degraded; ba
     ['useRC', 'degraded'], ['kernelBug', 'exposed'], ['useRC', 'healthy']]) {
     await host.locator(`[data-il-sim-toggle="${toggle}"]`).click();
     assert.equal(await host.getAttribute('data-il-sim-verdict'), want, toggle + ' → ' + want);
+    out.push(toggle + '→' + want);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+  return out.join(' · ');
+});
+
+/* 2026-12-09: CKS image trust pack on the NEW authored cks-image-trust.glb, and the Kata toggles on cks-sandbox-runtime. */
+await check('CLI pack 2026-12-09 (CKS image trust): admission-keyless typed end-to-end — policy applied, unlabelled namespace admits the hotfix, label, unsigned + wrong identity denied, signed release admitted; unenforced flare hides', async () => {
+  const { page, errors } = await openCli();
+  await page.evaluate(() => { window.__cliEv = []; addEventListener('il-immersive-sim', e => window.__cliEv.push(e.detail)); });
+  const it = await cliHost(page, 'cks-image-trust');
+  await it.locator('[data-il-cli-task="admission-keyless"]').click();
+  assert.equal(await it.getAttribute('data-il-cli-task'), 'admission-keyless:0/8');
+  const node = (n) => it.evaluate((el, nm) => { const v = el._ilImmersive._authored.find(x => x.name === nm); return v && v.simStyle && { tint: v.simStyle.tint, hide: !!v.simStyle.hide }; }, n);
+  const t0 = await tints(it);
+  await type(it, 'cat cluster-image-policy.yaml');
+  assert.match(await logText(it), /kind: ClusterImagePolicy/);
+  await type(it, 'kubectl apply -f cluster-image-policy.yaml');
+  await type(it, 'kubectl apply -f payments-api-hotfix.yaml');
+  assert.match(await logText(it), /not opted in/);
+  assert.equal(await it.getAttribute('data-il-sim-verdict'), 'exposed');
+  assert.equal((await node('sim-ns-unenforced')).hide, false, 'unenforced-namespace flare revealed');
+  await type(it, 'kubectl get ns payments --show-labels');
+  await type(it, 'kubectl label namespace payments policy.sigstore.dev/include=true');
+  await type(it, 'kubectl apply -f payments-api-hotfix.yaml');
+  assert.match(await logText(it), /admission webhook "policy\.sigstore\.dev" denied the request/);
+  await type(it, 'kubectl apply -f payments-api-rc.yaml');
+  await type(it, 'kubectl apply -f payments-api-release.yaml');
+  assert.equal(await it.getAttribute('data-il-cli-task'), 'admission-keyless:8/8');
+  assert.equal(await it.getAttribute('data-il-sim-verdict'), 'healthy');
+  assert.equal((await node('sim-ns-unenforced')).hide, true);
+  assert.notEqual(await tints(it), t0, 'typed admission fix re-tints authored glTF nodes');
+  await it.locator('.il-immersive__cli').scrollIntoViewIfNeeded();
+  await it.screenshot({ path: path.join(shots, 'immersive-cli-cks-image-trust.png') });
+  const ev = await page.evaluate(() => window.__cliEv.filter(d => d.name === 'immersive_cli_cmd'));
+  assert.ok(ev.length >= 8 && ev.every(d => !/sigstore|payments|hotfix|registry/.test(JSON.stringify(d.detail))), 'analytics carry verb + exit only');
+  assert.deepEqual(errors, []);
+  await page.close();
+  return 'admission-keyless 8/8 · exposed → healthy · ' + ev.length + ' verb-only events';
+});
+
+await check('CKS image-trust + Kata toggles (2026-12-09): opt-in label, unsigned, wrong identity, wildcard policy, root Dockerfile, raised lint threshold, no Rekor proof; Kata without a selector → degraded', async () => {
+  const { page, errors } = await openCli();
+  const host = await cliHost(page, 'cks-image-trust', false);
+  const out = [];
+  for (const [toggle, want] of [['nsInclude', 'degraded'], ['signed', 'exposed'], ['nsInclude', 'degraded'], ['signed', 'healthy'], ['signedMain', 'degraded'], ['policyLoose', 'exposed'], ['policyLoose', 'degraded'], ['signedMain', 'healthy'],
+    ['dfRoot', 'degraded'], ['lintErrOnly', 'degraded'], ['lintErrOnly', 'degraded'], ['dfRoot', 'healthy'], ['inRekor', 'degraded'], ['inRekor', 'healthy']]) {
+    await host.locator(`[data-il-sim-toggle="${toggle}"]`).click();
+    assert.equal(await host.getAttribute('data-il-sim-verdict'), want, toggle + ' → ' + want);
+    out.push(toggle + '→' + want);
+  }
+  const sb = await cliHost(page, 'cks-sandbox-runtime', false);
+  for (const [toggle, want] of [['useKata', 'healthy'], ['kataSelector', 'degraded'], ['kataSelector', 'healthy'], ['useKata', 'healthy']]) {
+    await sb.locator(`[data-il-sim-toggle="${toggle}"]`).click();
+    assert.equal(await sb.getAttribute('data-il-sim-verdict'), want, toggle + ' → ' + want);
     out.push(toggle + '→' + want);
   }
   assert.deepEqual(errors, []);

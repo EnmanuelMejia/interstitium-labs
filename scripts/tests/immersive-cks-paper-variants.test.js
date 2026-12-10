@@ -45,7 +45,7 @@ function terminal(inc, pairs) {
 }
 
 test('v1.1.0 pools: every task has a VARY entry, pools are disjoint, never canonical, and never a word anywhere in the CLI packs or sims', () => {
-  assert.match(K.VERSION, /^1\.[123]\.0$/, 'name variants since v1.1.0; v1.2.0 (2026-11-11) adds fault variants');
+  assert.match(K.VERSION, /^1\.[1234]\.0$/, 'name variants since v1.1.0; v1.2.0 (2026-11-11) adds fault variants');
   assert.deepEqual(Object.keys(K.VARY).sort(), K.INCIDENTS.map((x) => x.id).sort());
   const canon = Object.keys(K.POOLS), seen = new Set();
   for (const [c, pool] of Object.entries(K.POOLS)) {
@@ -57,7 +57,7 @@ test('v1.1.0 pools: every task has a VARY entry, pools are disjoint, never canon
     }
   }
   const varied = K.INCIDENTS.filter((x) => K.VARY[x.id].length);
-  assert.equal(varied.length, 21, '21 of 24 tasks vary; the 3 kube-bench tasks keep real CIS ids, ports and paths');
+  assert.equal(varied.length, 25, '25 of 28 tasks vary (21 of 24 before 2026-12-09); the 3 kube-bench tasks keep real CIS ids, ports and paths');
   for (const x of varied) {
     for (const t of K.VARY[x.id]) {
       assert.ok(K.POOLS[t], x.id + ' ' + t + ' has a pool');
@@ -174,6 +174,6 @@ test('wiring: player v1.14.0 swaps the CLI boundary, boot passes cliExam.swap, p
   assert.match(page, /surface variants over the same staged fault/);
   const m = JSON.parse(readFileSync(path.join(root, 'docs/assets/scenes/manifest.json'), 'utf8'));
   assert.equal(m.cks_paper.variants.version, '1.1.0');
-  assert.equal(m.cks_paper.variants.varied_tasks, 21);
+  assert.equal(m.cks_paper.variants.varied_tasks, 25);
   assert.match(readFileSync(path.join(root, 'docs/ops/MUSK-BAR-RECURSIVE.md'), 'utf8'), /2026-11-10/);
 });

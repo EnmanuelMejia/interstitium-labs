@@ -2209,11 +2209,14 @@ def scene_cks_sandbox_runtime() -> list:
     Deployment card (runtimeClassName); node01 with containerd (runc and runsc handlers), the gVisor Sentry (a user-space
     kernel) and Gofer under the payments pod, over the host kernel, plus a CPU capacity gauge; node02 with containerd and
     only runc. A syscall stream from the pod goes to the host kernel (runc) or the Sentry (runsc). sim-* parts are revealed
-    only by the rules engine. Added 2026-11-06 (sixth CKS asset)."""
+    only by the rules engine. Added 2026-11-06 (sixth CKS asset). 2026-12-09: + the Kata bay — RuntimeClass kata-qemu card
+    (with its nodeSelector field) by the API server, and node03 (bare metal, /dev/kvm, labelled katacontainers.io/kata-runtime=true)
+    with containerd's kata-qemu handler and a VM (its own kernel) around the pod; sim-no-kvm / sim-kata-pod-n1 on node01 when
+    the pod lands where there is no KVM; sim-vm-contained when an exploit only reaches the VM kernel."""
     parts = []
     ped = {"il": {"role": "pedagogy", "topic": "cks-sandbox-runtime", "cert": "CKS", "domain": "minimize-microservice-vulnerabilities"}}
     floor = MeshBuilder()
-    floor.add_box(0.2, -0.9, 0, 7.6, 0.08, 4.2)
+    floor.add_box(1.2, -0.9, 0, 9.6, 0.08, 4.2)
     parts.append((floor, MAT_VOID, "sr-floor", {**ped, "label": "Sandboxed runtimes (CKS cutaway)"}))
     # Control plane + objects (left)
     api = MeshBuilder()
@@ -2309,9 +2312,180 @@ def scene_cks_sandbox_runtime() -> list:
     nrt2 = MeshBuilder()
     nrt2.add_sphere(3.4, 0.2, 0.3, 0.12, 10, 12)
     parts.append((nrt2, MAT_DENY, "sim-no-runtime-n2", {**ped, "label": "FailedCreatePodSandBox: no runtime for \"runsc\" is configured (node02)", "simOnly": True}))
+    # Kata bay (2026-12-09): RuntimeClass kata-qemu card + node03 (bare metal with /dev/kvm)
+    rck = MeshBuilder()
+    rck.add_chamfer_box(-2.8, -0.25, -0.75, 1.1, 0.6, 0.05, 0.02)
+    parts.append((rck, MAT_PAPER, "rc-kata", {**ped, "label": "RuntimeClass kata-qemu (handler: kata-qemu, from kata-deploy; overhead cpu 250m, memory 160Mi)", "kind": "RuntimeClass"}))
+    rcks = MeshBuilder()
+    rcks.add_chamfer_box(-2.8, -0.15, -0.71, 0.9, 0.14, 0.03, 0.01)
+    parts.append((rcks, MAT_MUTED, "rc-kata-selector", {**ped, "label": "scheduling.nodeSelector: katacontainers.io/kata-runtime=true (merged at admission)", "kind": "Field"}))
+    nokvm = MeshBuilder()
+    nokvm.add_sphere(-0.2, 0.25, 0.9, 0.12, 10, 12)
+    parts.append((nokvm, MAT_DENY, "sim-no-kvm", {**ped, "label": "FailedCreatePodSandBox on node01: Could not access KVM kernel module (no /dev/kvm on a cloud VM without nested virt)", "simOnly": True}))
+    kghost = MeshBuilder()
+    kghost.add_sphere(-0.2, -0.05, 0.9, 0.22, 12, 14)
+    parts.append((kghost, MAT_MUTED, "sim-kata-pod-n1", {**ped, "label": "Kata pod bound to node01 (stays there until re-created)", "simOnly": True}))
+    n3 = MeshBuilder()
+    n3.add_chamfer_box(5.2, -0.82, 0.0, 1.6, 0.08, 3.0, 0.03)
+    parts.append((n3, MAT_INK, "node-03", {**ped, "label": "node03 (bare metal; labelled katacontainers.io/kata-runtime=true by kata-deploy)", "kind": "Node"}))
+    k3 = MeshBuilder()
+    k3.add_chamfer_box(5.2, -0.7, 0.4, 1.3, 0.12, 1.4, 0.03)
+    parts.append((k3, MAT_VOID, "node03-kernel", {**ped, "label": "node03 host kernel 6.8.0-45-generic (behind the hypervisor)", "kind": "Kernel"}))
+    kvm = MeshBuilder()
+    kvm.add_chamfer_box(4.6, -0.55, -1.1, 0.3, 0.2, 0.3, 0.03)
+    parts.append((kvm, MAT_LED, "kvm-device", {**ped, "label": "/dev/kvm (hardware virtualization: VT-x / AMD-V)", "kind": "Device"}))
+    ct3 = MeshBuilder()
+    ct3.add_cylinder(5.4, -0.45, -1.1, 0.18, 0.4, 24)
+    parts.append((ct3, MAT_GOLD, "containerd-n3", {**ped, "label": "containerd on node03: runc + kata-qemu (io.containerd.kata-qemu.v2)", "kind": "Runtime"}))
+    hk3 = MeshBuilder()
+    hk3.add_chamfer_box(5.4, -0.1, -1.1, 0.45, 0.3, 0.35, 0.04)
+    parts.append((hk3, MAT_SHIELD, "handler-kata", {**ped, "label": "handler kata-qemu: the shim boots one QEMU/KVM VM per pod", "kind": "Handler"}))
+    vm = MeshBuilder()
+    vm.add_chamfer_box(5.2, -0.3, 0.4, 1.2, 0.7, 1.2, 0.08)
+    parts.append((vm, MAT_SHIELD, "kata-vm", {**ped, "label": "Kata VM: the pod's own lightweight virtual machine", "kind": "Sandbox"}))
+    vmk = MeshBuilder()
+    vmk.add_chamfer_box(5.2, -0.55, 0.4, 1.0, 0.1, 1.0, 0.03)
+    parts.append((vmk, MAT_CRYSTAL, "vm-kernel", {**ped, "label": "VM kernel 6.12.28 (uname -r inside the pod)", "kind": "Kernel"}))
+    kpod = MeshBuilder()
+    kpod.add_sphere(5.2, -0.15, 0.4, 0.24, 14, 16)
+    parts.append((kpod, MAT_CYAN, "kata-pod", {**ped, "label": "payments-api pod under kata-qemu", "kind": "Pod"}))
+    vmc = MeshBuilder()
+    vmc.add_chamfer_box(5.2, 0.1, 0.4, 1.3, 0.04, 1.3, 0.03)
+    parts.append((vmc, MAT_SHIELD, "sim-vm-contained", {**ped, "label": "exploit reached the VM kernel only: node03 needs a second, hypervisor bug", "simOnly": True}))
+    _edge(parts, (5.4, -0.3, -0.9), (5.2, -0.3, -0.2), "edge-containerd-kata", MAT_LED, ped, "containerd → kata shim → VM", 0.03, 0.06)
+    _edge(parts, (5.2, -0.15, 0.4), (5.2, -0.5, 0.4), "edge-syscall-vm", MAT_LED, ped, "kata: syscalls → the VM's own kernel", 0.03, 0.06)
     lod = MeshBuilder()
-    lod.add_box(0.2, -0.75, 0, 7.0, 0.12, 3.8)
+    lod.add_box(1.2, -0.75, 0, 9.0, 0.12, 3.8)
     parts.append((lod, MAT_VOID, "lod1-sandbox-proxy", {"il": {"lod": 1, "role": "lod-proxy"}}))
+    return parts
+
+
+def scene_cks_image_trust() -> list:
+    """CKS Supply Chain Security — image trust: Dockerfile linting (hadolint) → keyless signing (Sigstore: OIDC → Fulcio →
+    Rekor) → admission verification by identity (Sigstore policy-controller ClusterImagePolicy). Left: the repo with the
+    Dockerfile card (FROM tag, ADD vs COPY, the last USER) and hadolint with its report; the CI runner (GitHub Actions) with
+    its lint gate and OIDC token. Centre: Fulcio issuing a 10-minute certificate, the Rekor transparency log, the registry with
+    the image and its signature. Right: kube-apiserver → policy-controller webhook with the ClusterImagePolicy card (issuer +
+    subject) → namespace payments (policy.sigstore.dev/include label) → the payments-api pod. sim-* parts are revealed only by
+    the rules engine. Added 2026-12-09 (seventh CKS asset)."""
+    parts = []
+    ped = {"il": {"role": "pedagogy", "topic": "cks-image-trust", "cert": "CKS", "domain": "supply-chain-security"}}
+    floor = MeshBuilder()
+    floor.add_box(0.2, -0.9, 0, 8.0, 0.08, 4.2)
+    parts.append((floor, MAT_VOID, "it-floor", {**ped, "label": "Image trust: lint → keyless sign → verify at admission (CKS cutaway)"}))
+    # Repo + Dockerfile (left)
+    repo = MeshBuilder()
+    repo.add_chamfer_box(-3.0, -0.8, 0.0, 1.5, 0.08, 3.2, 0.03)
+    parts.append((repo, MAT_INK, "git-repo", {**ped, "label": "acme/payments-api repo", "kind": "Repo"}))
+    df = MeshBuilder()
+    df.add_chamfer_box(-3.0, -0.2, -0.5, 1.1, 0.9, 0.05, 0.02)
+    parts.append((df, MAT_PAPER, "dockerfile", {**ped, "label": "Dockerfile", "kind": "Dockerfile"}))
+    for name, y, label in [
+        ("df-from", 0.12, "FROM node:22.11-bookworm-slim (DL3007 when it says :latest)"),
+        ("df-add", -0.06, "COPY . /app (DL3020 error when it is ADD)"),
+        ("df-user", -0.24, "USER 10001 (DL3002 warning when the last USER is root)"),
+    ]:
+        f = MeshBuilder()
+        f.add_chamfer_box(-3.0, y, -0.46, 0.9, 0.12, 0.03, 0.01)
+        parts.append((f, MAT_MUTED, name, {**ped, "label": label, "kind": "Field"}))
+    hl = MeshBuilder()
+    hl.add_cylinder(-3.0, -0.5, 0.9, 0.3, 0.55, 28)
+    parts.append((hl, MAT_GOLD, "hadolint", {**ped, "label": "hadolint Dockerfile (default --failure-threshold info: any finding exits 1)", "kind": "Scanner"}))
+    lr = MeshBuilder()
+    lr.add_chamfer_box(-3.0, -0.05, 0.9, 0.5, 0.3, 0.05, 0.02)
+    parts.append((lr, MAT_PAPER, "lint-report", {**ped, "label": "Dockerfile:LINE DLxxxx level: message", "kind": "Report"}))
+    lf = MeshBuilder()
+    lf.add_sphere(-3.0, 0.2, 0.9, 0.11, 10, 12)
+    parts.append((lf, MAT_DENY, "sim-lint-findings", {**ped, "label": "hadolint findings (DL3007 · DL3020 · DL3002)", "simOnly": True}))
+    _edge(parts, (-3.0, -0.3, -0.4), (-3.0, -0.4, 0.6), "edge-repo-lint", MAT_LED, ped, "Dockerfile → hadolint", 0.03, 0.06)
+    # CI runner
+    ci = MeshBuilder()
+    ci.add_chamfer_box(-1.5, -0.8, 0.0, 1.0, 0.08, 3.0, 0.03)
+    parts.append((ci, MAT_INK, "ci-runner", {**ped, "label": "GitHub Actions: release.yml on refs/heads/main (permissions: id-token: write)", "kind": "Pipeline"}))
+    gate = MeshBuilder()
+    gate.add_chamfer_box(-1.5, -0.35, 0.9, 0.12, 0.8, 1.0, 0.03)
+    parts.append((gate, MAT_SHIELD, "ci-lint-gate", {**ped, "label": "lint gate: the job stops on hadolint's exit code", "kind": "Gate"}))
+    byp = MeshBuilder()
+    byp.add_sphere(-1.5, 0.2, 0.9, 0.13, 10, 12)
+    parts.append((byp, MAT_DENY, "sim-gate-bypass", {**ped, "label": "--failure-threshold error: warnings printed, job passes, image ships as root", "simOnly": True}))
+    tok = MeshBuilder()
+    tok.add_chamfer_box(-1.5, -0.45, -0.9, 0.4, 0.25, 0.25, 0.03)
+    parts.append((tok, MAT_SECRET, "oidc-token", {**ped, "label": "OIDC ID token (issuer https://token.actions.githubusercontent.com; subject = workflow ref)", "kind": "Identity"}))
+    _edge(parts, (-2.7, -0.4, 0.9), (-1.6, -0.4, 0.9), "edge-lint-gate", MAT_LED, ped, "exit code → gate", 0.03, 0.06)
+    # Sigstore (centre)
+    fu = MeshBuilder()
+    fu.add_cylinder(0.0, -0.45, -1.2, 0.3, 0.6, 28)
+    parts.append((fu, MAT_GOLD, "fulcio-ca", {**ped, "label": "Fulcio CA: issues a code-signing certificate for the OIDC identity", "kind": "CA"}))
+    cert = MeshBuilder()
+    cert.add_chamfer_box(0.0, 0.05, -1.2, 0.5, 0.3, 0.04, 0.02)
+    parts.append((cert, MAT_PAPER, "cert-short-lived", {**ped, "label": "X.509 cert, valid 10 minutes, SAN = https://github.com/acme/payments-api/.github/workflows/release.yml@refs/heads/main", "kind": "Certificate"}))
+    cx = MeshBuilder()
+    cx.add_sphere(0.3, 0.25, -1.2, 0.09, 10, 12)
+    parts.append((cx, MAT_TAINT, "sim-cert-expired", {**ped, "label": "certificate expired (normal after 10 minutes — Rekor's timestamp proves it was valid at signing)", "simOnly": True}))
+    rk = MeshBuilder()
+    rk.add_chamfer_box(0.0, -0.5, 0.2, 0.9, 0.5, 0.9, 0.05)
+    parts.append((rk, MAT_CRYSTAL, "rekor-log", {**ped, "label": "Rekor transparency log (append-only; signed entry timestamp)", "kind": "Log"}))
+    rp = MeshBuilder()
+    rp.add_sphere(0.0, -0.05, 0.2, 0.12, 10, 12)
+    parts.append((rp, MAT_LED, "sim-rekor-proof", {**ped, "label": "inclusion proof + integrated time checked at verify", "simOnly": True}))
+    reg = MeshBuilder()
+    reg.add_chamfer_box(0.0, -0.6, 1.5, 1.0, 0.3, 0.8, 0.04)
+    parts.append((reg, MAT_INK, "registry", {**ped, "label": "registry.example.com/payments/api", "kind": "Registry"}))
+    img = MeshBuilder()
+    img.add_chamfer_box(-0.2, -0.35, 1.5, 0.35, 0.25, 0.35, 0.03)
+    parts.append((img, MAT_CYAN, "image-artifact", {**ped, "label": "image by digest", "kind": "Image"}))
+    sig = MeshBuilder()
+    sig.add_cylinder(0.25, -0.35, 1.5, 0.14, 0.08, 20)
+    parts.append((sig, MAT_SHIELD, "signature-seal", {**ped, "label": "keyless signature + certificate (.sig)", "kind": "Signature"}))
+    sf = MeshBuilder()
+    sf.add_sphere(0.25, -0.1, 1.5, 0.11, 10, 12)
+    parts.append((sf, MAT_DENY, "sim-sig-foreign", {**ped, "label": "signed — but by another identity (another repo's or branch's workflow)", "simOnly": True}))
+    _edge(parts, (-1.3, -0.45, -0.9), (-0.3, -0.45, -1.2), "edge-ci-fulcio", MAT_LED, ped, "OIDC token → Fulcio → cert", 0.03, 0.06)
+    _edge(parts, (-1.3, -0.45, -0.3), (-0.45, -0.5, 0.2), "edge-ci-rekor", MAT_LED, ped, "signature + cert → Rekor entry", 0.03, 0.06)
+    _edge(parts, (-1.3, -0.45, 0.4), (-0.5, -0.5, 1.4), "edge-ci-registry", MAT_LED, ped, "push image + .sig", 0.03, 0.06)
+    # Cluster (right)
+    api = MeshBuilder()
+    api.add_cylinder(1.8, -0.45, -1.2, 0.28, 0.6, 28)
+    parts.append((api, MAT_GOLD, "kube-apiserver", {**ped, "label": "kube-apiserver (calls the policy.sigstore.dev webhook)", "kind": "Component"}))
+    pc = MeshBuilder()
+    pc.add_chamfer_box(2.6, -0.45, -1.2, 0.6, 0.5, 0.5, 0.05)
+    parts.append((pc, MAT_SHIELD, "policy-controller", {**ped, "label": "Sigstore policy-controller (validating webhook; opt-in per namespace)", "kind": "Webhook"}))
+    cip = MeshBuilder()
+    cip.add_chamfer_box(3.4, -0.15, -1.2, 1.0, 0.8, 0.05, 0.02)
+    parts.append((cip, MAT_PAPER, "cip-card", {**ped, "label": "ClusterImagePolicy payments-keyless (glob registry.example.com/payments/**)", "kind": "Policy"}))
+    cid = MeshBuilder()
+    cid.add_chamfer_box(3.4, -0.1, -1.16, 0.85, 0.14, 0.03, 0.01)
+    parts.append((cid, MAT_MUTED, "cip-identity", {**ped, "label": "keyless identities: issuer token.actions.githubusercontent.com + exact subject of release.yml@refs/heads/main", "kind": "Field"}))
+    loose = MeshBuilder()
+    loose.add_sphere(3.95, 0.15, -1.15, 0.1, 10, 12)
+    parts.append((loose, MAT_DENY, "sim-identity-loose", {**ped, "label": "subjectRegExp \".*\": any GitHub workflow anywhere is trusted", "simOnly": True}))
+    ns = MeshBuilder()
+    ns.add_chamfer_box(2.6, -0.8, 0.8, 2.2, 0.08, 2.0, 0.03)
+    parts.append((ns, MAT_INK, "ns-payments", {**ped, "label": "namespace payments", "kind": "Namespace"}))
+    nl = MeshBuilder()
+    nl.add_chamfer_box(1.75, -0.7, 0.0, 0.5, 0.08, 0.2, 0.02)
+    parts.append((nl, MAT_TAINT, "ns-include-label", {**ped, "label": "label policy.sigstore.dev/include=true (without it the webhook skips the namespace)", "kind": "Label"}))
+    ne = MeshBuilder()
+    ne.add_sphere(1.75, -0.4, 0.0, 0.1, 10, 12)
+    parts.append((ne, MAT_DENY, "sim-ns-unenforced", {**ped, "label": "policy exists, namespace not opted in: nothing is checked", "simOnly": True}))
+    pod = MeshBuilder()
+    pod.add_sphere(2.6, -0.35, 0.9, 0.28, 14, 16)
+    parts.append((pod, MAT_CYAN, "payments-pod", {**ped, "label": "payments-api pod", "kind": "Pod"}))
+    rootf = MeshBuilder()
+    rootf.add_sphere(2.6, 0.02, 0.9, 0.1, 10, 12)
+    parts.append((rootf, MAT_TAINT, "sim-root-user", {**ped, "label": "image runs as root (the lint warning that the gate let through)", "simOnly": True}))
+    bad = MeshBuilder()
+    bad.add_sphere(2.6, -0.35, 0.9, 0.36, 12, 14)
+    parts.append((bad, MAT_DENY, "sim-admitted-bad", {**ped, "label": "admitted: unsigned or foreign-signed image running", "simOnly": True}))
+    den = MeshBuilder()
+    den.add_chamfer_box(2.25, -0.35, 0.3, 0.05, 0.8, 0.9, 0.02)
+    parts.append((den, MAT_SHIELD, "sim-denied", {**ped, "label": "admission webhook \"policy.sigstore.dev\" denied the request", "simOnly": True}))
+    _edge(parts, (2.05, -0.45, -1.2), (2.3, -0.45, -1.2), "edge-api-webhook", MAT_LED, ped, "AdmissionReview → webhook", 0.03, 0.06)
+    _edge(parts, (2.4, -0.45, -0.95), (0.5, -0.5, 1.3), "edge-webhook-registry", MAT_LED, ped, "fetch .sig + cert", 0.03, 0.06)
+    _edge(parts, (2.4, -0.4, -1.0), (0.45, -0.45, 0.25), "edge-webhook-rekor", MAT_LED, ped, "check Rekor inclusion + time", 0.03, 0.06)
+    lod = MeshBuilder()
+    lod.add_box(0.2, -0.75, 0, 7.4, 0.12, 3.8)
+    parts.append((lod, MAT_VOID, "lod1-trust-proxy", {"il": {"lod": 1, "role": "lod-proxy"}}))
     return parts
 
 
@@ -2343,6 +2517,7 @@ SCENES = {
     "cks-cluster-hardening.glb": scene_cks_cluster_hardening,
     "cks-static-analysis.glb": scene_cks_static_analysis,
     "cks-sandbox-runtime.glb": scene_cks_sandbox_runtime,
+    "cks-image-trust.glb": scene_cks_image_trust,
 }
 
 

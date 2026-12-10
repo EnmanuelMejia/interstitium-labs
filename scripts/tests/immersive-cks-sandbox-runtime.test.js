@@ -44,11 +44,11 @@ function glbJson(rel) {
 
 test('NEW asset: cks-sandbox-runtime.glb is authored + Blender-polished, the sixth CKS scene; sim-* nodes hidden when healthy', () => {
   const sim = S.get(SIM);
-  assert.ok(['1.12.0', '1.13.0'].includes(S.VERSION), 'cks-sandbox-runtime arrived in v1.12.0; v1.13.0 (2026-11-11) keeps it');
+  assert.ok(['1.12.0', '1.13.0', '1.14.0'].includes(S.VERSION), 'cks-sandbox-runtime arrived in v1.12.0; v1.13.0 (2026-11-11) keeps it');
   assert.equal(sim.cert, 'CKS');
   assert.equal(sim.glb, '/assets/immersive/cks-sandbox-runtime.glb');
   assert.ok(!S.list().filter(id => id !== SIM).map(id => S.get(id).glb).includes(sim.glb), 'a new asset, not a re-read of an existing scene');
-  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', SIM]);
+  assert.deepEqual(S.list().filter(id => S.get(id).cert === 'CKS'), ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', SIM, 'cks-image-trust']);
   const j = glbJson('assets/immersive/cks-sandbox-runtime.glb');
   const names = j.nodes.map(n => n.name);
   for (const n of ['kube-apiserver', 'runtimeclass', 'rc-selector', 'rc-overhead', 'sim-rc-missing', 'deploy-card', 'field-runtimeclass', 'field-requests', 'node-01', 'host-kernel', 'containerd',
@@ -101,7 +101,7 @@ test('rules engine: RuntimeClass admission, handler on the node, scheduling, ove
   assert.equal(v({ kernelBug: true }), 'healthy', 'contained: the Sentry served the syscall');
   assert.equal(S.verdictTone(v({ useRC: false, kernelBug: true })), 'bad');
   const pre = sim.scenarios.filter(sc => sc.predict);
-  assert.equal(pre.length, 7);
+  assert.equal(pre.length, 9, '7 on 2026-11-06, +2 Kata checkpoints on 2026-12-09');
   assert.equal(new Set(pre.map(sc => sc.predict.answer)).size, 3, 'keyed answers spread across positions 0-2');
   for (const sc of pre) {
     assert.ok(sc.predict.why.length > 200, sc.id + ' explains the mechanism');
@@ -110,7 +110,7 @@ test('rules engine: RuntimeClass admission, handler on the node, scheduling, ove
   assert.match(sim.scenarios.find(s => s.id === 'no-handler').predict.options[0], /no runtime for "runsc" is configured/);
   assert.match(sim.scenarios.find(s => s.id === 'gvisor-kernel-bug').predict.why, /not a replacement for patching/);
   assert.match(sim.scenarios.find(s => s.id === 'fingerprint').predict.options[1], /4\.4\.0/);
-  for (const sc of pre.filter(x => !['gvisor-kernel-bug', 'fingerprint'].includes(x.id))) assert.notEqual(sim.derive(S.merge(sim.initial, sc.set)).verdict, 'healthy', sc.id + ' breaks something');
+  for (const sc of pre.filter(x => !['gvisor-kernel-bug', 'fingerprint', 'kata-vm'].includes(x.id))) assert.notEqual(sim.derive(S.merge(sim.initial, sc.set)).verdict, 'healthy', sc.id + ' breaks something');
 });
 
 test('create-runtimeclass: missing class → FailedCreate (old pod serves) → create → back-off → rollout restart → Running → uname 4.4.0; 7/7', () => {
@@ -217,13 +217,13 @@ test('honesty: unmodelled forms never invent output; help and note say simulated
 });
 
 test('CKS paper: the 7 checkpoints count for Minimize Microservice Vulnerabilities, gap link stays on cks-pod-security, pool +7 (50)', () => {
-  assert.equal(E.VERSION, '1.8.0');
+  assert.ok(['1.8.0', '1.9.0'].includes(E.VERSION));
   const mm = E.CKS_BLUEPRINT.find(b => b.domain === 'Minimize Microservice Vulnerabilities');
   assert.deepEqual(mm.sims, ['cks-pod-security', SIM]);
   for (const x of S.get(SIM).scenarios.filter(y => y.predict)) assert.equal(E.cksDomain(SIM, x.id), 'Minimize Microservice Vulnerabilities', x.id);
   assert.ok(E.CKS_SIMS.includes(SIM));
-  assert.equal(E.pool(S, 'CKS').filter(it => it.simId === SIM).length, 7);
-  assert.equal(E.pool(S, 'CKS').length, 50);
+  assert.equal(E.pool(S, 'CKS').filter(it => it.simId === SIM).length, 9, '7 + 2 Kata (2026-12-09)');
+  assert.equal(E.pool(S, 'CKS').length, 59, '50 on 2026-11-06; +2 Kata +7 cks-image-trust on 2026-12-09');
   assert.ok(!E.pool(S).some(it => it.simId === SIM), 'the CKA paper never draws a CKS checkpoint');
   for (const seed of [1, 7, 42, 2026]) {
     const ex = E.buildExam(S, { track: 'CKS', seed });
@@ -241,9 +241,9 @@ test('CKS paper: the 7 checkpoints count for Minimize Microservice Vulnerabiliti
 });
 
 test('review: sandboxed-runtime coach cards get an honest CKS label; CKA mastery stays CKA-only', () => {
-  assert.match(R.VERSION, /^1\.(3\.6|4\.0)$/);
+  assert.match(R.VERSION, /^1\.(3\.6|4\.[01])$/);
   const cards = R.cliCheckpoints(C, S).filter(c => c.simId === SIM);
-  assert.equal(cards.length, 22);
+  assert.equal(cards.length, 32, '22 + the 10 kata-vm steps (2026-12-09)');
   assert.ok(cards.every(c => c.domain === 'CKS · Microservice vulnerabilities (sandboxed runtimes)'));
   assert.ok(!R.checkpoints(S).some(c => c.simId === SIM));
 });
@@ -266,23 +266,77 @@ test('wiring: /immersive/ host, exam lobby copy, curriculum rows, manifest (new 
   }
   const m = JSON.parse(readFileSync(path.join(root, 'docs/assets/scenes/manifest.json'), 'utf8'));
   const sc = m.scenes.find(x => x.sim === SIM);
-  assert.deepEqual([sc.gltf, sc.cert, sc.polish, sc.polishedOn], [S.get(SIM).glb, 'CKS', 'blender-cli', '2026-11-06']);
+  assert.deepEqual([sc.gltf, sc.cert, sc.polish, sc.polishedOn], [S.get(SIM).glb, 'CKS', 'blender-cli', '2026-12-09'], 're-polished with the node03 Kata bay');
   assert.ok(m.sims.list.includes(SIM));
   assert.ok(!m.cka_coverage.interactive.includes(SIM), 'not counted as CKA coverage');
-  assert.deepEqual(m.cks_coverage.interactive, ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', SIM]);
+  assert.deepEqual(m.cks_coverage.interactive, ['cks-pod-security', 'cks-supply-chain', 'cks-runtime-security', 'cks-cluster-hardening', 'cks-static-analysis', SIM, 'cks-image-trust']);
   assert.match(m.cks_coverage.covered['Minimize Microservice Vulnerabilities'], /RuntimeClass/);
   assert.ok(!m.cks_coverage.notCovered.some(x => /^sandboxed runtimes \(gVisor \/ Kata\)$/.test(x)));
-  assert.ok(m.cks_coverage.notCovered.some(x => /Kata Containers/.test(x)), 'Kata honestly still missing');
+  assert.match(m.cks_coverage.covered['Minimize Microservice Vulnerabilities'], /Kata Containers: RuntimeClass kata-qemu/, 'Kata drilled since 2026-12-09');
+  assert.ok(m.cks_coverage.notCovered.some(x => /Kata beyond the modelled behaviour/.test(x)), 'the rest of Kata honestly missing');
   assert.equal(m.cks_coverage.hostedFleet, false);
   assert.equal(m.cks_coverage.liveUnrealHost, false);
   assert.equal(m.sims.runtime_version, S.VERSION);
   assert.equal(m.sims.exam.version, E.VERSION);
   assert.equal(m.sims.cli.version, C.VERSION);
-  assert.deepEqual(m.sims.cli.packs.find(p => p.sim === SIM).tasks, ['create-runtimeclass', 'node-handler', 'blast-radius']);
+  assert.deepEqual(m.sims.cli.packs.find(p => p.sim === SIM).tasks, ['create-runtimeclass', 'node-handler', 'blast-radius', 'kata-vm']);
   assert.match(m.sims.cli.sandboxRuntimeNote, /No live cluster, no real containerd, runsc or kernel, no clock/);
 });
 
 test('voice: "runtime class", "g visor" and "container d" normalise to the real words', () => {
   assert.match(C.fromSpeech('kube control get runtime class', SIM).line, /^kubectl get runtimeclass$/);
   assert.match(C.fromSpeech('system control restart container d', SIM).line, /^systemctl restart containerd$/);
+});
+
+/* 2026-12-09 Musk-bar pass: Kata Containers on the same drill — node03 bay in the re-authored glb, 2 predict checkpoints, kata-vm task. */
+test('Kata (2026-12-09): node03 bay in the re-polished glb; no /dev/kvm on node01; the VM has its own kernel; 9 checkpoints', () => {
+  const sim = S.get(SIM);
+  assert.equal(S.VERSION, '1.14.0');
+  const names = glbJson('assets/immersive/cks-sandbox-runtime.glb').nodes.map(n => n.name);
+  for (const n of ['rc-kata', 'rc-kata-selector', 'node-03', 'containerd-n3', 'kvm-device', 'handler-kata', 'kata-vm', 'vm-kernel', 'kata-pod', 'node03-kernel',
+    'sim-no-kvm', 'sim-kata-pod-n1', 'sim-vm-contained', 'edge-containerd-kata', 'edge-syscall-vm']) assert.ok(names.includes(n), n);
+  const at = set => S.cksSandboxDecide(S.merge(sim.initial, set));
+  const noKvm = at({ useKata: true, kataSelector: false });
+  assert.deepEqual([noKvm.phase, noKvm.node, noKvm.kata], ['kata-no-kvm', 'node01', false]);
+  assert.match(noKvm.podStatus, /no \/dev\/kvm/);
+  const vmOk = at({ useKata: true, kataSelector: true, kernelBug: true });
+  assert.deepEqual([vmOk.phase, vmOk.node, vmOk.kernel, vmOk.vmContained, vmOk.escape, vmOk.total], ['running-kata', 'node03', '6.12.28', true, false, 850]);
+  assert.equal(at({ useKata: true, kataSelector: true, kataStale: true }).phase, 'kata-no-kvm', 'a selector added later does not move a pod already bound to node01');
+  assert.equal(at({ useKata: true, kataRC: false }).phase, 'rejected');
+  assert.equal(sim.derive(S.merge(sim.initial, { useKata: true, kataSelector: false })).verdict, 'degraded');
+  assert.equal(sim.derive(S.merge(sim.initial, { useKata: true, kataSelector: true, kernelBug: true })).verdict, 'healthy');
+  const base = sim.derive(sim.initial).rules;
+  for (const n of ['sim-no-kvm', 'sim-kata-pod-n1']) assert.equal(S.styleFor(n, base).hide, true, n);
+  assert.equal(S.styleFor('sim-no-kvm', sim.derive(S.merge(sim.initial, { useKata: true, kataSelector: false })).rules).hide, false);
+  const ids = sim.scenarios.filter(sc => sc.predict).map(sc => sc.id);
+  assert.ok(ids.includes('kata-no-kvm') && ids.includes('kata-vm'));
+  assert.ok(sim.toggles.some(t => (t.key || t.id) === 'useKata') && sim.toggles.some(t => (t.key || t.id) === 'kataSelector'));
+});
+
+test('kata-vm: stuck on node01 → KVM error → no /dev/kvm → node03 label → selector → stale until re-created → node03 → own kernel → PoC contained; 10/10', () => {
+  const s = session('kata-vm');
+  assert.match(s.run('kubectl get runtimeclass').out.join('\n'), /kata-qemu\s+kata-qemu/);
+  s.run('kubectl apply -f payments-api-kata.yaml');
+  assert.match(s.run(PODS).out.join('\n'), /payments-api-58d4f9b7c-w6h3d\s+0\/1\s+ContainerCreating\s+0\s+36s\s+<none>\s+node01/);
+  assert.match(s.run('kubectl get events -n payments').out.join('\n'), /FailedCreatePodSandBox[\s\S]*Could not access KVM kernel module/);
+  const kvm = s.run('ls /dev/kvm');
+  assert.notEqual(kvm.exit, 0);
+  assert.match(kvm.out[0], /cannot access '\/dev\/kvm': No such file or directory/);
+  assert.match(s.run('kubectl get nodes -L katacontainers.io/kata-runtime').out.join('\n'), /node03\s+Ready\s+<none>\s+9d\s+v1\.34\.1\s+true/);
+  s.run('kubectl apply -f runtimeclass-kata.yaml');
+  assert.equal(s.state.kataStale, true);
+  assert.match(s.run(PODS).out.join('\n'), /this pod was bound before it existed/, 'the selector is merged at admission, not into a bound pod');
+  assert.match(s.run('kubectl describe runtimeclass kata-qemu').out.join('\n'), /Cpu:\s+250m[\s\S]*Memory:\s+160Mi[\s\S]*katacontainers\.io\/kata-runtime:\s+true/);
+  s.run('kubectl rollout restart deployment payments-api -n payments');
+  const w = s.run(PODS).out;
+  assert.match(w.join('\n'), /payments-api-6f7b9c4d8-j5n2p\s+1\/1\s+Running\s+0\s+38s\s+10\.244\.3\.9\s+node03/);
+  assert.equal(w.length, 2, 'one pod');
+  assert.deepEqual(s.run('kubectl exec -n payments deploy/payments-api -- uname -r').out, ['6.12.28']);
+  assert.match(s.run('kubectl exec -n payments deploy/payments-api -- dmesg').out.join('\n'), /Hypervisor detected: KVM/);
+  const poc = s.run(POC);
+  assert.equal(poc.exit, 1);
+  assert.match(poc.out.join('\n'), /contained by the VM boundary/);
+  assert.equal(s.status().total, 10);
+  assert.equal(s.status().done, true);
+  assert.equal(s.verdict(), 'healthy');
 });

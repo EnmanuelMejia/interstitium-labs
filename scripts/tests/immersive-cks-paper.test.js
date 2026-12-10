@@ -41,15 +41,15 @@ function play(inc, { upto = Infinity, hintAt = [] } = {}) {
 }
 const idx = (html) => readFileSync(path.join(root, 'docs/immersive/index.html'), 'utf8').includes(html);
 
-test('v1.0.0 bank: 24 typed CKS tasks across all six CNCF CKS domains, each on a real CLI task over an authored .glb', () => {
-  assert.match(K.VERSION, /^1\.[0123]\.0$/);
+test('v1.0.0 bank: 24 typed CKS tasks (28 since v1.4.0, 2026-12-09) across all six CNCF CKS domains, each on a real CLI task over an authored .glb', () => {
+  assert.match(K.VERSION, /^1\.[01234]\.0$/);
   const b = K.bank(C);
-  assert.equal(b.length, 24);
-  assert.equal(new Set(b.map(x => x.id)).size, 24);
-  assert.equal(new Set(b.map(x => x.simId + ':' + x.taskId)).size, 24, 'no task twice');
+  assert.equal(b.length, 28, '24 before v1.4.0 (2026-12-09: + kata-vm, hadolint-gate, keyless-verify, admission-keyless)');
+  assert.equal(new Set(b.map(x => x.id)).size, 28);
+  assert.equal(new Set(b.map(x => x.simId + ':' + x.taskId)).size, 28, 'no task twice');
   assert.deepEqual([...new Set(b.map(x => x.area))].sort(), [...K.AREA_ORDER].sort());
   const per = {}; b.forEach(x => { per[x.area] = (per[x.area] || 0) + 1; });
-  assert.deepEqual(per, { setup: 5, hardening: 3, system: 1, microservice: 5, supply: 7, runtime: 3 });
+  assert.deepEqual(per, { setup: 5, hardening: 3, system: 1, microservice: 6, supply: 10, runtime: 3 });
   for (const x of b) {
     const tk = C.task(x.simId, x.taskId);
     assert.ok(tk && x.pre === 0 && tk.steps.length >= 4, x.id);
@@ -58,8 +58,8 @@ test('v1.0.0 bank: 24 typed CKS tasks across all six CNCF CKS domains, each on a
   }
   /* every sim's CKS packs are in the bank: the 21 CKS-pack tasks + 3 shared RBAC/NetworkPolicy tasks */
   const cksTasks = C.list().filter(id => /^cks-/.test(id)).reduce((n, id) => n + C.pack(id).tasks.length, 0);
-  assert.equal(cksTasks, 25, '21 CKS-pack tasks + 4 multi-node CIS tasks (2026-11-11), which serve as fault variants of the kube-bench incidents');
-  assert.equal(b.filter(x => /^cks-/.test(x.simId)).length, 21);
+  assert.equal(cksTasks, 29, '25 CKS-pack tasks (21 before 2026-12-09) + 4 multi-node CIS tasks (2026-11-11), which serve as fault variants of the kube-bench incidents');
+  assert.equal(b.filter(x => /^cks-/.test(x.simId)).length, 25);
   const asFaults = new Set(Object.values(K.FAULTS || {}).flat().map(f => f.taskId));
   for (const id of C.list().filter(id => /^cks-/.test(id))) for (const tk of C.pack(id).tasks) assert.ok(b.some(x => x.simId === id && x.taskId === tk.id) || asFaults.has(tk.id), id + '/' + tk.id + ' reachable from the paper');
 });
@@ -194,6 +194,6 @@ test('wiring: /immersive/cks/ page, shared boot reads ILCksPaper, nav + section 
   assert.match(readFileSync(path.join(root, 'docs/immersive/review/index.html'), 'utf8'), /data-il-review-start-cks/);
   const m = JSON.parse(readFileSync(path.join(root, 'docs/assets/scenes/manifest.json'), 'utf8'));
   assert.equal(m.cks_paper.page, '/immersive/cks/');
-  assert.equal(m.cks_paper.tasks, 24);
+  assert.equal(m.cks_paper.tasks, 28);
   assert.match(readFileSync(path.join(root, 'docs/sitemap.xml'), 'utf8'), /immersive\/cks\//);
 });

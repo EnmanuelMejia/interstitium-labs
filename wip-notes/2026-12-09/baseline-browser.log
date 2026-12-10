@@ -1,0 +1,279 @@
+PASS /immersive/: every authored-glb stage renders authored meshes; WebGL contexts stay under the browser cap — 27/27 authored · 4 delegated · 24 distinct glb · max 4 live contexts
+PASS sim aws-az-failure: predict → reveal changes scene state (single-az-db → down) — healthy → down
+PASS sim iam-eval: predict → reveal changes scene state (deny-wins → explicit-deny) — allow → explicit-deny
+PASS sim etcd-quorum: predict → reveal changes scene state (lose-two → down) — healthy → down
+PASS sim netpol-isolation: predict → reveal changes scene state (flannel → down) — healthy → down
+PASS sim rbac-authz: predict → reveal changes scene state (clusterrole-rb → degraded) — degraded → degraded
+PASS sim sched-taints: predict → reveal changes scene state (untaint → healthy) — degraded → healthy
+PASS sim hpa-scale: predict → reveal changes scene state (cap → degraded) — healthy → degraded
+PASS sim storage-csi: predict → reveal changes scene state (reclaim-retain → released) — healthy → released
+PASS sim ingress-routing: predict → reveal changes scene state (no-endpoints → degraded) — healthy → degraded
+PASS sim gateway-api: predict → reveal changes scene state (no-refgrant → degraded) — healthy → degraded
+PASS sim config-propagation: predict → reveal changes scene state (missing-key → down) — exposed-at-rest → down
+PASS sim cni-network: predict → reveal changes scene state (no-cni → down) — healthy → down
+PASS sim mesh-mtls: predict → reveal changes scene state (strict-plain → down) — healthy → down
+PASS sim control-plane-failure: predict → reveal changes scene state (api-down → down) — healthy → down
+PASS sim node-troubleshoot: predict → reveal changes scene state (disk-pressure → degraded) — healthy → degraded
+PASS sim service-dns: predict → reveal changes scene state (corefile → down) — healthy → down
+PASS sim cks-pod-security: predict → reveal changes scene state (rbac-admin → exposed) — healthy → exposed
+PASS sim cks-supply-chain: predict → reveal changes scene state (critical-cve → exposed) — healthy → exposed
+PASS sim cks-runtime-security: predict → reveal changes scene state (falco-alert → exposed) — healthy → exposed
+PASS sim cks-cluster-hardening: predict → reveal changes scene state (no-restart → exposed) — healthy → exposed
+PASS sim cks-static-analysis: predict → reveal changes scene state (no-gate → exposed) — healthy → exposed
+PASS sim cks-sandbox-runtime: predict → reveal changes scene state (runc-kernel-bug → exposed) — healthy → exposed
+PASS AZ toggle: lose us-east-1a with Multi-AZ → degraded + ASG surge revealed — surge nodes visible: 2
+PASS RBAC toggle: RoleBinding → ClusterRoleBinding grants cluster-scoped nodes → allow — degraded → allow · option order 012
+PASS Storage toggle: delete a PVC still mounted → Terminating (pvc-protection), pod keeps I/O — healthy → terminating → data-deleted
+PASS Mesh toggle: pods pre-date the injection label → sidecar-0 hidden; STRICT rejects; PERMISSIVE accepts plaintext — sidecar hidden · STRICT down → PERMISSIVE degraded
+FAIL Ingress + CNI + control-plane toggles re-derive the authored scene: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-il-sim-ready="service-dns"]').locator('[data-il-sim-toggle="targetPortOk"]')
+    - locator resolved to <button type="button" data-risk="1" aria-pressed="false" class="il-immersive__sim-toggle" data-il-sim-toggle="targetPortOk">Service api targetPort: 80 (nothing listens)</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <button class="noah-ob-next">Next</button> from <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is not stable
+    - retrying click action
+      - waiting 100ms
+    5 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <h2>Meet Noah</h2> from <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+    - waiting for element to be visible, enabled and stable
+    - element is not stable
+  4 × retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+  - retrying click action
+    - waiting 500ms
+    - waiting for element to be visible, enabled and stable
+    - element is visible, enabled and stable
+    - scrolling into view if needed
+    - done scrolling
+    - <h2>Meet Noah</h2> from <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> subtree intercepts pointer events
+  2 × retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+  - retrying click action
+    - waiting 500ms
+    - waiting for element to be visible, enabled and stable
+    - element is not stable
+  4 × retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+  - retrying click action
+    - waiting 500ms
+
+PASS legacy learn/path URLs remain redirected in worker (nav simplification) — 4 legacy redirects intact
+PASS /immersive/exam/: lobby lists pool and a paper can be started — pool 60 · Q 1/10 → Q 2/10
+PASS /immersive/exam/: CKS paper (8 · 12:00) scores the 6 official CKS domains; since 2026-11-02 every domain is on the paper (Supply Chain via cks-supply-chain) — CKS pool 50 · 8/8 · 6/6 domains · 100% of the CKS weight
+FAIL /immersive/: a free-play CKA drill miss lands in the review queue (box 0, due now) and the badge updates: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-il-sim-ready="etcd-quorum"]').locator('[data-il-sim-scenario="lose-two"]')
+    - locator resolved to <button type="button" data-next="0" class="il-immersive__sim-btn" data-il-sim-scenario="lose-two">Fail 2 members</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is not stable
+    - retrying click action
+      - waiting 100ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div class="noah-ob-card">…</div> from <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div class="noah-ob-card">…</div> from <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is not stable
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+      - waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div class="noah-ob-card">…</div> from <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 500ms
+    - waiting for element to be visible, enabled and stable
+    - element is not stable
+  - retrying click action
+    - waiting 500ms
+    - waiting for element to be visible, enabled and stable
+    - element is visible, enabled and stable
+    - scrolling into view if needed
+    - done scrolling
+    - <div role="dialog" id="noah-onboarding" aria-label="Welcome to Noah AI">…</div> intercepts pointer events
+  - retrying click action
+    - waiting 500ms
+
+PASS exam → remediation → 3D review: missed paper items are re-served on the authored scene, then rescheduled — paper 0/5 → 5 relearn → review 9/10 → exam-card boxes 0,1,1,1,1 · adaptive paper focused
+PASS WebXR absent (no navigator.xr): no Enter VR/AR buttons on any stage — 27 stages · all unsupported · 0 buttons
+PASS WebXR supported but prefers-reduced-motion: no XR buttons (static fallback only) — 27 reduced stages · 0 buttons
+PASS WebXR mocked supported: Enter VR on an authored CKA sim → stereo XR frames → select re-tints → Exit restores 2D orbit — 12+ stereo frames (lit px L/R 17531/17489) · ref local · healthy → select → degraded · exit → 2D RAF resumed
+PASS WebXR AR: requests dom-overlay optionally, shows Exit overlay only when granted, denial is reported honestly — AR dom-overlay optional · exit via overlay · NotAllowedError → idle
+PASS WebXR on /immersive/review/: inherits Enter VR; in-headset select commits via review chrome; next card ends session — review stage XR · in-headset select commits via chrome · remount ended session
+PASS WebXR in-headset world HUD: open predict → select commits option without DOM click → reveal → next chip — world HUD predict→select→reveal-ok→next→predict · verdict down · no DOM option required
+PASS /immersive/review/: Lab Muse reads the relearn queue aloud via browser speechSynthesis (hidden when unavailable) — Lab Muse: 1 checkpoint due now on this device. Next session is 10 cards: 1 to relearn from misse…
+PASS CLI lab: control-plane task — mv scheduler manifest → scale → Pending pods → restore → Running; scene re-tints; task verified + stored — degraded → healthy · 5/5 steps · 7 cmd events (verb-only)
+PASS CLI lab: etcd quorum via fault + etcdctl; toggles and CLI share state; history ↑ + Tab completion; unmodelled commands are honest — down → degraded · lose-quorum 4/4 · honest unmodelled + 127
+PASS CLI lab: AWS Multi-AZ via aws rds modify-db-instance → AZ fault → curl 200; only free-play stages with a pack get a terminal — survive-az 4/4 · 21 terminals
+PASS CLI coach: Check explains why a step is not verified, 2nd check offers a tip (no command), lights the authored node, speaks via speechSynthesis — diagnose → hint → order → done · focus scheduler · 4 spoken
+PASS prefers-reduced-motion (#24 Codex review): drills keep scenarios, predictions, toggles, scoring and the CLI coach with the static fallback — 22/22 drills static · 21 terminals · 0 canvases
+FAIL CLI packs: NetworkPolicy lock-api typed end-to-end re-tints authored nodes; RBAC can-i --as; Ingress Exact 404 → Prefix 200: locator.screenshot: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-il-cli-ready="netpol-isolation"]')
+
+PASS CLI review cards: solution / 2 failed checks queue the step on device → /immersive/review/ re-opens it on the authored stage (replayed) → typed pass and give-up graded — cards 2 · review pass → box 1 · give-up → box 0
+PASS Voice-to-command: Speak (SpeechRecognition, mocked) runs lab verbs, types commands into the prompt (never auto-runs), honest denial; hidden when unsupported — verb ran · command typed (not run) · denial honest · hidden when unsupported
+PASS CLI packs 2026-10-21: Gateway API RefNotPermitted 500 → ReferenceGrant → 200 and ConfigMap volume-vs-env typed end-to-end re-tint authored nodes — gw-refgrant 5/5 · volume-vs-env 7/7 · 14 verb-only events
+PASS CLI pack 2026-10-22: kubelet 203/EXEC typed end-to-end over ssh — prompt follows the host, daemon-reload gate, authored node re-tints — kubelet-203 8/8 · prompt node-01 ↔ controlplane · 13 verb-only events
+PASS CLI pack 2026-10-23: CoreDNS Corefile crash typed end-to-end — refused lookups, logs, get -o yaml > file, sed -i, apply -f; authored CoreDNS nodes re-tint — coredns-corefile 7/7 · crash ring hidden after fix · 7 verb-only events
+PASS CLI pack 2026-10-29 (CKS): ServiceAccount least privilege typed end-to-end — can-i yes → delete cluster-admin binding → Role + RoleBinding → can-i no; crown hides, verdict healthy — sa-least-privilege 7/7 · exposed → healthy · 7 verb-only events
+PASS CKS toggles (2026-10-29): audit backend off → degraded; both ingress policies off → exposed; allow-frontend alone still isolates — auditOn→degraded · auditOn→healthy · denyIngress→healthy · allowFrontend→exposed · allowFrontend→healthy · denyIngress→healthy
+PASS CLI pack 2026-11-02 (CKS supply chain): Trivy gate typed end-to-end — CRITICAL CVE → sed --exit-code 1 → job blocked → distroless → clean release; CVE flare hides, verdict healthy — scan-gate 6/6 · exposed → rejected → healthy · 6 verb-only events
+PASS CKS supply-chain toggles (2026-11-02): public image → VAP denies (rejected); allow-list off → exposed; unsigned → signature check denies; tag → degraded — fromTrusted→rejected · vapRegistry→rejected · verifySig→exposed · verifySig→rejected · vapRegistry→rejected · fromTrusted→healthy · signed→rejected · signed→healthy · pinnedDigest→degraded · pinnedDigest→healthy
+PASS CLI pack 2026-11-03 (CKS runtime): incident typed end-to-end — Falco alert → evidence → pods/exec audit → readOnlyRootFilesystem → Read-only file system; shell + dropped binary hide, write barrier shows — contain 5/5 · exposed → degraded · 5 verb-only events
+PASS CKS runtime toggles (2026-11-03): profile unloaded → degraded (rollout stuck); attacker shell → degraded (detected, write refused); Falco off → exposed; writable + unconfined → exposed — profileLoaded→degraded · profileLoaded→healthy · intrusion→degraded · falco→exposed · falco→degraded · readOnlyRoot→degraded · apparmor→exposed · intrusion→degraded · apparmor→degraded · readOnlyRoot→healthy
+PASS CLI pack 2026-11-04 (CKS CIS benchmark): kubelet-auth typed end-to-end — FAIL 4.2.1/4.2.2 → 200 → sed → restart → 401 → PASS; exposure flare hides, refusal barrier shows — kubelet-auth 7/7 · degraded → healthy · 7 verb-only events
+PASS CKS CIS toggles (2026-11-04): probe → healthy (401); AlwaysAllow → exposed with token, degraded after Webhook; read-only port → exposed; not restarted → exposed; etcd 755 → degraded — probe→healthy · webhookAuthz→degraded · probeToken→exposed · webhookAuthz→healthy · roPortClosed→exposed · roPortClosed→healthy · kubeletRestarted→exposed · kubeletRestarted→healthy · probe→healthy · etcdLocked→degraded · etcdLocked→healthy
+PASS CLI pack 2026-11-05 (CKS static analysis): kubesec-gate typed end-to-end — Failed -24 → ungated CI ships it → gate → blocked → fix → Passed → ship; bypass flare hides — kubesec-gate 7/7 · exposed → healthy · 7 verb-only events
+PASS CKS static-analysis toggles (2026-11-05): privileged → degraded (gated); || true → exposed; clean → healthy; literal secret → exposed; :latest → degraded (CreateContainerConfigError); gate on → degraded (latest-tag); pinned → healthy — privOff→degraded · ciGate→exposed · privOff→healthy · secretRef→exposed · secretRef→healthy · pinned→degraded · ciGate→degraded · pinned→healthy
+PASS CLI pack 2026-11-06 (CKS sandboxed runtimes): node-handler typed end-to-end — FailedCreatePodSandBox → containerd config → sed → restart → Running → gVisor dmesg; sandbox + gofer light up, no-runtime flare hides — node-handler 7/7 · degraded → healthy · 7 verb-only events
+PASS CKS sandbox toggles (2026-11-06): RuntimeClass off → degraded; back → healthy; no handler → degraded; no selector → degraded; runc → degraded; runc + kernel bug → exposed; gVisor + bug → healthy (contained) — rcExists→degraded · rcExists→healthy · handlerNode01→degraded · handlerNode01→healthy · rcSelector→degraded · rcSelector→healthy · bigReq→degraded · bigReq→healthy · useRC→degraded · kernelBug→exposed · useRC→healthy
+PASS CLI pack 2026-10-27: CNI cidr-overlap typed end-to-end — cross-node ping fails, Calico pool migration, pods re-IP; overlay arcs re-tint — cidr-overlap 8/8 · overlay arcs deny → ok · 10 verb-only events
+PASS CLI pack 2026-10-27: mesh strict-reset typed end-to-end — reset by peer, label + restart, XFCC header; client sidecar node revealed — strict-reset 7/7 · sidecar-0 revealed only after restart · 7 verb-only events
+PASS CKA blueprint: finished paper scores the 5 official domains by weight, names the weakest by points at stake with a 3D drill link; review lobby shows readiness — exam weakest: Troubleshooting · review weakest: Troubleshooting
+PASS Troubleshooting paper: 3 mixed incidents on authored .glb stages, ticket-only graded shell (no step list, solution off), typed fix / hint / stall → per-incident feedback, weakest area, CKA 30% blueprint, review cards — dns-coredns · net-cidr-overlap · cp-api-down → 100/94/33% · weakest components
+PASS Troubleshooting paper: opt-in mesh incident is scored separately; clock expiry grades the open incident and zeroes the rest; reset re-stages — mesh separate · expiry 33/0/0/0%
+PASS CKS paper: quick 3 = the three 20% domains on authored .glb stages, task-only graded shell, typed fix / hint / stall → CKS-weighted score, coverage, weakest domain by points at stake, cks-paper review cards — cks-cosign-verify · cks-gvisor-overhead · cks-falco-silent → 100/94/20% · CKS 71% · weakest runtime · CKS queue 2
+FAIL CKS paper: a 6-task paper covers all six CKS domains; ending at once scores every domain 0 (tested, not passed) and keeps the CKA Troubleshooting page wording intact: Expected values to be strictly equal:
+
+'35:58' !== '36:00'
+
+PASS CKS paper variants: seeded names in ticket + shell + sim panel, variant commands resolve, canonical replay verifies nothing, results show the paper's commands; ?variants=0 keeps the drill names — cks-sbom [payments→remit, registry.example.com→cr.acme.internal, 2.4.1→3.1.0] · replay 0/5 · variant resolved · variants=0 resolves canonical
+PASS CKS paper fault variants: seed 1174 stages the node01 kubelet fault under a re-drawn worker name; ssh session prompt follows; canonical-fault replay does not resolve it; results name the fault; ?variants=0 gives the drill fault — w1-anon-alwaysallow on compute-03 · kubelet-auth replay 1/8 · resolved · variants=0 → kubelet-auth
+PASS CKS paper contexts: context line per task, decoy start, wrong-context kubectl verifies nothing and dims the authored scene, use-context lights it and the fix resolves, context carries to the next task, results report the habit; ?contexts=0 off — core-ops (start mgmt-ws) · wrong-context replay unresolved · use-context → resolved · carried to edge-lab
+4 check(s) failed
+
+real	15m53.839s
+user	0m30.641s
+sys	0m12.812s

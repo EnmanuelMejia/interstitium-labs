@@ -1,0 +1,24 @@
+diff --git a/.github/workflows/mobile-build.yml b/.github/workflows/mobile-build.yml
+index 0432149f..da6a03c2 100644
+--- a/.github/workflows/mobile-build.yml
++++ b/.github/workflows/mobile-build.yml
+@@ -50,6 +50,10 @@ jobs:
+         run: npm ci
+       - name: Audit production dependencies
+         run: npm run audit:ci
++      - name: Audit build tooling (dev dependencies, e.g. the Capacitor CLI)
++        run: npm run audit:tooling
++      - name: Check the tar the Capacitor CLI loads (patched, templates intact)
++        run: npm run check:tar
+       - name: Type-check config and native bridge
+         run: npx tsc -p .
+       - name: Sync Capacitor into the Android project
+@@ -165,6 +169,8 @@ jobs:
+         run: ../../scripts/sync-mobile-web.sh
+       - name: Install (lockfile, exact pins)
+         run: npm ci
++      - name: Check the tar the Capacitor CLI loads (patched, templates intact)
++        run: npm run check:tar
+       - name: Sync Capacitor into the iOS project (pod install)
+         run: npx cap sync ios
+       - name: Build for the simulator, unsigned

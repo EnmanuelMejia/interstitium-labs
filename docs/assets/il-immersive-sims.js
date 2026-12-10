@@ -1,5 +1,5 @@
 /**
- * IL Immersive Sims v1.13.0 (2026-11-11; v1.12.0 2026-11-06; v1.11.0 2026-11-05; v1.10.0 2026-11-04; v1.9.0 2026-11-03; v1.8.0 2026-11-02; v1.7.0 2026-10-29; v1.6.0 2026-10-23; v1.5.0 2026-10-22; v1.4.0 2026-10-21; v1.3.0 2026-10-19; v1.2.0 2026-10-08; v1.1.0 2026-10-07; v1.0.0 2026-10-06) — interactive state machines that drive authored .glb scenes.
+ * IL Immersive Sims v1.14.0 (2026-12-09; v1.13.0 2026-11-11; v1.12.0 2026-11-06; v1.11.0 2026-11-05; v1.10.0 2026-11-04; v1.9.0 2026-11-03; v1.8.0 2026-11-02; v1.7.0 2026-10-29; v1.6.0 2026-10-23; v1.5.0 2026-10-22; v1.4.0 2026-10-21; v1.3.0 2026-10-19; v1.2.0 2026-10-08; v1.1.0 2026-10-07; v1.0.0 2026-10-06) — interactive state machines that drive authored .glb scenes.
  *
  * State changes the scene: each sim derives per-node styles (tint / glow / pulse / hide / reveal)
  * from a small state object using the documented rules (Raft quorum, AWS Multi-AZ failover,
@@ -77,6 +77,16 @@
  * bay in the re-authored, Blender-polished cks-cluster-hardening.glb (w1-* nodes). Only the node checks (4.2.x) apply to a
  * worker; kube-bench audits only the node it runs on, so a clean controlplane report says nothing about node01 (the
  * controlplane report pad turns warn while node01 still fails). Same honest scope: no live cluster, no real kubelet.
+ *
+ * v1.14.0 (2026-12-09): the seventh CKS drill, cks-image-trust (Supply Chain Security: Dockerfile linting with hadolint,
+ * Sigstore keyless signing and verifying the signer's identity at admission), on a NEW authored asset cks-image-trust.glb
+ * (kit-v2 + Blender CLI polish): hadolint's default threshold fails on any finding, --failure-threshold error lets the root
+ * user through, keyless signing (OIDC → Fulcio 10-minute certificate → Rekor), cosign verify refuses without an identity and an
+ * issuer, a wildcard identity admits an attacker's genuine signature, the policy-controller skips namespaces without
+ * policy.sigstore.dev/include=true, and an expired certificate still verifies through Rekor's integrated time. Plus Kata
+ * Containers on cks-sandbox-runtime (re-authored, Blender-polished node03 bay): RuntimeClass kata-qemu needs /dev/kvm (a pod
+ * on node01 fails FailedCreatePodSandBox until the selector is set and the pod re-created), and a kernel exploit inside a Kata
+ * pod reaches only the VM's own kernel. Same honest scope: no live cluster, real hadolint, cosign, Fulcio, Rekor, KVM or Kata.
  *
  * Node naming contract (scripts/author_immersive_glb.py):
  *   sim-*      hidden unless a rule sets show:true
@@ -2340,22 +2350,36 @@
    * `no runtime for "runsc" is configured` otherwise (the kubelet keeps retrying the sandbox). gVisor (runsc) serves the pod's
    * syscalls in a user-space kernel (the Sentry; files via the Gofer) and reports its own emulated kernel (uname -r 4.4.0), so a
    * host-kernel bug is no longer reachable through the same syscall path. That reduces attack surface; it is not a proof. */
-  var SB_FREE = 1000, SB_OVERHEAD = 250;
+  var SB_FREE = 1000, SB_OVERHEAD = 250, SB_KATA_KERNEL = '6.12.28', SB_KATA_OVERHEAD = 250;
+  /* v1.14.0 (2026-12-09): Kata Containers. RuntimeClass kata-qemu (handler kata-qemu, the name kata-deploy installs) puts each pod
+   * in its own lightweight VM (QEMU + KVM) with its own Linux kernel. It needs hardware virtualization on the node (/dev/kvm: bare
+   * metal or nested virt), which node01 (a cloud VM) lacks and node03 (bare metal, labelled katacontainers.io/kata-runtime=true by
+   * kata-deploy) has. Without scheduling.nodeSelector the pod can land on node01, where the shim cannot start the VM (QEMU: Could
+   * not access KVM kernel module). The selector is merged at admission, so a pod already bound to node01 stays there until it is
+   * re-created (kataStale → kubectl rollout restart). A host-kernel bug exploited from inside reaches the VM's own kernel, not
+   * node03's: escaping needs a second bug in the hypervisor (KVM / QEMU / virtio). */
   function cksSandboxDecide(s) {
     var req = s.bigReq ? 800 : 600, ovh = s.overhead ? SB_OVERHEAD : 0;
-    var phase, node = 'node01';
-    if (!s.useRC) phase = 'running-runc';
+    var phase, node = 'node01', rcName = s.useKata ? 'kata-qemu' : 'gvisor';
+    if (s.useKata) {
+      if (!s.kataRC) { phase = 'rejected'; node = null; }
+      else if (s.backoff) { phase = 'backoff'; node = null; }
+      else if (!s.kataSelector || s.kataStale) phase = 'kata-no-kvm';
+      else { phase = 'running-kata'; node = 'node03'; ovh = SB_KATA_OVERHEAD; }
+    }
+    else if (!s.useRC) phase = 'running-runc';
     else if (!s.rcExists) { phase = 'rejected'; node = null; }
     else if (s.backoff) { phase = 'backoff'; node = null; }
     else if (!s.rcSelector) { node = 'node02'; phase = 'sandbox-fail'; }
     else if (req + ovh > SB_FREE) phase = 'pending-cpu';
     else if (!s.handlerNode01) phase = 'sandbox-fail';
     else phase = 'running-gvisor';
-    var sandboxed = phase === 'running-gvisor', runc = phase === 'running-runc';
-    var escape = !!s.kernelBug && runc, contained = !!s.kernelBug && sandboxed;
+    var sandboxed = phase === 'running-gvisor', runc = phase === 'running-runc', kata = phase === 'running-kata';
+    var escape = !!s.kernelBug && runc, contained = !!s.kernelBug && sandboxed, vmContained = !!s.kernelBug && kata;
     var gaps = [];
     if (runc) gaps.push('shared host kernel (runc)');
-    if (phase === 'rejected') gaps.push('RuntimeClass "gvisor" not found');
+    if (phase === 'rejected') gaps.push('RuntimeClass "' + rcName + '" not found');
+    if (phase === 'kata-no-kvm') gaps.push('FailedCreatePodSandBox on node01: Kata needs hardware virtualization (/dev/kvm) and node01 has none' + (s.kataSelector ? ' (the pod was bound before the nodeSelector existed: re-create it)' : ''));
     if (phase === 'backoff') gaps.push('ReplicaSet controller backing off after FailedCreate');
     if (phase === 'sandbox-fail') gaps.push('FailedCreatePodSandBox: no runtime for "runsc" is configured on ' + node);
     if (phase === 'pending-cpu') gaps.push('Insufficient cpu: ' + req + 'm requests + ' + ovh + 'm overhead > ' + SB_FREE + 'm free');
@@ -2363,15 +2387,18 @@
     var status = {
       'running-runc': 'Running (runc · shared host kernel)',
       'running-gvisor': 'Running (gVisor · runsc on node01)',
+      'running-kata': 'Running (Kata · a VM with its own kernel on node03)',
+      'kata-no-kvm': 'ContainerCreating on node01 (FailedCreatePodSandBox: the Kata shim cannot start the VM — no /dev/kvm)',
       'backoff': 'no new pod yet: the ReplicaSet controller is backing off after FailedCreate (old pods keep serving; kubectl rollout restart retries now)',
-      'rejected': 'no new pod: ReplicaSet FailedCreate (pod rejected: RuntimeClass "gvisor" not found); old pods keep serving',
+      'rejected': 'no new pod: ReplicaSet FailedCreate (pod rejected: RuntimeClass "' + rcName + '" not found); old pods keep serving',
       'sandbox-fail': 'ContainerCreating on ' + node + ' (FailedCreatePodSandBox: no runtime for "runsc" is configured)',
       'pending-cpu': 'Pending (0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn\'t match Pod\'s node affinity/selector)'
     }[phase];
     return { phase: phase, node: node, req: req, overheadCpu: ovh, total: req + ovh, free: SB_FREE, sandboxed: sandboxed, runc: runc, escape: escape, contained: contained,
-      gaps: gaps, podStatus: status, kernel: sandboxed ? '4.4.0' : '6.8.0-45-generic' };
+      kata: kata, vmContained: vmContained, rcName: rcName,
+      gaps: gaps, podStatus: status, kernel: sandboxed ? '4.4.0' : (kata ? SB_KATA_KERNEL : '6.8.0-45-generic') };
   }
-  function sbMix(p) { var b = { rcExists: true, handlerNode01: true, cfgRunsc: true, rcSelector: true, useRC: true, overhead: true, bigReq: false, kernelBug: false, rolled: true, backoff: false }; for (var k in p) b[k] = p[k]; return b; }
+  function sbMix(p) { var b = { rcExists: true, handlerNode01: true, cfgRunsc: true, rcSelector: true, useRC: true, overhead: true, bigReq: false, kernelBug: false, rolled: true, backoff: false, useKata: false, kataRC: true, kataSelector: true, kataStale: false }; for (var k in p) b[k] = p[k]; return b; }
   var cksSandboxRuntime = {
     id: 'cks-sandbox-runtime',
     title: 'CKS drill: sandboxed container runtimes — RuntimeClass, the containerd handler, scheduling, overhead, and what gVisor does to a host-kernel exploit',
@@ -2385,7 +2412,9 @@
       { id: 'handlerNode01', label: 'node01 containerd runtime runsc', on: 'configured + loaded', off: 'not configured' },
       { id: 'useRC', label: 'Deployment runtimeClassName', on: 'gvisor', off: '(unset → runc)' },
       { id: 'bigReq', label: 'payments-api resources.requests.cpu', on: '800m', off: '600m' },
-      { id: 'kernelBug', label: 'host-kernel bug reachable by a syscall (lab PoC)', on: 'present', off: 'patched' }
+      { id: 'kernelBug', label: 'host-kernel bug reachable by a syscall (lab PoC)', on: 'present', off: 'patched' },
+      { id: 'useKata', label: 'Deployment runtimeClassName kata-qemu (Kata, overrides the line above)', on: 'kata-qemu', off: 'unset' },
+      { id: 'kataSelector', label: 'RuntimeClass kata-qemu scheduling.nodeSelector', on: 'katacontainers.io/kata-runtime=true', off: 'unset' }
     ],
     scenarios: [
       { id: 'no-runtimeclass', label: 'RuntimeClass missing', set: sbMix({ rcExists: false }),
@@ -2430,6 +2459,18 @@
             'uname -r prints 4.4.0 and dmesg prints gVisor\'s own boot messages (they start with "Starting gVisor…"), because the pod talks to the Sentry\'s emulated kernel, not node01\'s. It is the quickest proof of which runtime a pod really got: kubectl get pod shows runtimeClassName whether or not the sandbox started',
             'Permission denied for both: gVisor hides them from the container'],
           answer: 1, why: 'Inside a gVisor sandbox the kernel is the Sentry, which reports an emulated kernel version (4.4.0) and prints its own boot log through dmesg. On runc the same commands show the host\'s version and the host\'s ring buffer (when dmesg is allowed at all). So the check for "is this pod really sandboxed" is a command in the pod, not the spec: spec.runtimeClassName is the request, uname -r is the evidence. kubectl get pod -o jsonpath=\'{.spec.runtimeClassName}\' proves only the request.' } },
+      { id: 'kata-no-kvm', label: 'Kata on a node without /dev/kvm', set: sbMix({ useKata: true, kataSelector: false }),
+        predict: { q: 'RuntimeClass kata-qemu (handler kata-qemu, installed by kata-deploy) has no scheduling.nodeSelector. node01 is a cloud VM without nested virtualization; only node03 (bare metal) exposes /dev/kvm, and kata-deploy labelled it katacontainers.io/kata-runtime=true. The new payments-api pod lands on node01. What happens?',
+          options: ['Kata notices there is no KVM and runs the pod in a software-emulated VM, only slower',
+            'The pod sits in ContainerCreating on node01. Events: FailedCreatePodSandBox — the Kata shim cannot start the VM (QEMU: Could not access KVM kernel module: No such file or directory). Kata needs hardware virtualization; put the nodeSelector katacontainers.io/kata-runtime: "true" on the RuntimeClass and re-create the pod, because the selector is merged at admission and a pod already bound to node01 stays there',
+            'The scheduler filters out nodes without /dev/kvm, so the pod goes to node03 on its own'],
+          answer: 1, why: 'Kata Containers runs every pod inside its own lightweight VM, so the node must offer hardware virtualization: /dev/kvm on bare metal, or nested virtualization on a cloud VM. Nothing in the control plane checks that, exactly like runsc: the scheduler places the pod by labels, taints and resources only, and the failure appears on the node as FailedCreatePodSandBox. kata-deploy labels the nodes it installed (katacontainers.io/kata-runtime=true) and ships RuntimeClasses that select them; a hand-written RuntimeClass must do the same. The RuntimeClass admission plugin merges the selector when the pod is created, so fixing the RuntimeClass does not move a pod that is already bound: kubectl rollout restart creates a new one.' } },
+      { id: 'kata-vm', label: 'Kata + the same bug', set: sbMix({ useKata: true, kernelBug: true }),
+        predict: { q: 'payments-api now runs under kata-qemu on node03 (host kernel 6.8.0-45-generic), and the same compromised app fires the same host-kernel-class bug. What does uname -r print inside the pod, and what does the attacker reach?',
+          options: ['6.8.0-45-generic and root on node03: Kata shares the host kernel the way runc does',
+            '4.4.0 and nothing: Kata uses gVisor\'s Sentry under the hood',
+            'The VM\'s own kernel version (6.12.28 here): Kata boots a separate Linux kernel per pod. The exploit can win root inside that VM, but node03\'s kernel is behind the hypervisor, so escaping needs a second bug in KVM, QEMU or the virtio devices. The price: hardware virtualization on the node, a VM boot per pod and memory overhead (overhead.podFixed 160Mi on kata-qemu)'],
+          answer: 2, why: 'gVisor and Kata draw the boundary in different places. gVisor answers the syscalls in a user-space kernel (the Sentry) on the host. Kata gives each pod a real Linux kernel inside a VM, and the boundary is hardware virtualization: what the pod can reach is the VM\'s kernel and the paravirtual devices the hypervisor exposes. So uname -r shows the VM kernel, not the host\'s and not 4.4.0, and a kernel exploit only gets the VM. Kata has better syscall compatibility than gVisor (it is a real kernel) at the cost of needing KVM and of a heavier per-pod footprint. Either way it narrows the attack surface; it does not replace patching the host.' } },
       { id: 'heal', label: 'Reset', set: sbMix({}) }
     ],
     derive: function (s) {
@@ -2464,6 +2505,21 @@
       rules.push(rule('^edge-containerd-runc$', d.runc ? { tint: 'ok', glow: 0.4 } : { tint: 'muted', glow: 0.05 }));
       rules.push(rule('^edge-containerd-runsc$', d.sandboxed ? { tint: 'ok', glow: 0.5 } : (d.phase === 'sandbox-fail' ? { tint: 'deny', glow: 0.5 } : { tint: 'muted', glow: 0.05 })));
       rules.push(rule('^(edge-api-containerd|edge-rc-deploy)$', { tint: 'gold', glow: 0.2 }));
+      /* v1.14.0 Kata bay (node-03 with /dev/kvm, the kata-qemu handler, a VM with its own kernel around kata-pod) */
+      var kNoKvm = d.phase === 'kata-no-kvm';
+      rules.push(rule('^rc-kata$', s.kataRC ? { tint: 'gold', glow: s.useKata ? 0.45 : 0.2 } : { tint: 'muted', glow: 0.1 }));
+      rules.push(rule('^rc-kata-selector$', s.kataSelector ? ok : { tint: 'warn', glow: 0.5 }));
+      rules.push(rule('^(node-03|containerd-n3)$', { tint: d.kata ? 'gold' : 'muted', glow: d.kata ? 0.3 : 0.05 }));
+      rules.push(rule('^kvm-device$', { tint: 'ok', glow: d.kata ? 0.5 : 0.2 }));
+      rules.push(rule('^handler-kata$', d.kata ? { tint: 'ok', glow: 0.55 } : { tint: 'muted', glow: 0.1 }));
+      rules.push(rule('^(kata-vm|vm-kernel)$', d.kata ? { tint: 'ok', glow: 0.5 } : { tint: 'muted', glow: 0.05 }));
+      rules.push(rule('^kata-pod$', d.kata ? { tint: 'ok', glow: 0.4 } : { tint: 'muted', glow: 0.05 }));
+      rules.push(rule('^node03-kernel$', { tint: 'muted', glow: 0.1 }));
+      rules.push(rule('^sim-no-kvm$', kNoKvm ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
+      rules.push(rule('^sim-kata-pod-n1$', kNoKvm ? { show: true, tint: 'warn', glow: 0.6 } : { hide: true }));
+      rules.push(rule('^sim-vm-contained$', d.vmContained ? { show: true, tint: 'ok', glow: 0.7 } : { hide: true }));
+      rules.push(rule('^edge-containerd-kata$', d.kata ? { tint: 'ok', glow: 0.5 } : (kNoKvm ? { tint: 'deny', glow: 0.5 } : { tint: 'muted', glow: 0.05 })));
+      rules.push(rule('^edge-syscall-vm$', d.kata ? (s.kernelBug ? { tint: 'warn', glow: 0.6, pulse: true } : { tint: 'ok', glow: 0.4 }) : { tint: 'muted', glow: 0.05 }));
       var verdict = d.escape ? 'exposed' : (d.gaps.length ? 'degraded' : 'healthy');
       var cap = [];
       cap.push('RuntimeClass: ' + (s.rcExists ? 'gvisor → runsc' + (s.rcSelector ? ' · nodeSelector' : ' · no nodeSelector') + (s.overhead ? ' · overhead 250m' : ' · no overhead') : 'missing'));
@@ -2472,6 +2528,173 @@
       if (d.phase === 'running-gvisor' || d.phase === 'running-runc') cap.push('kernel the pod sees: ' + d.kernel);
       if (d.escape) cap.push('PoC: container escape — host kernel reached');
       if (d.contained) cap.push('PoC: contained by the Sentry');
+      if (s.useKata) cap.push('Kata: RuntimeClass kata-qemu ' + (s.kataRC ? (s.kataSelector ? '· nodeSelector katacontainers.io/kata-runtime=true' : '· no nodeSelector') : 'missing') + (d.kata ? ' · kernel the pod sees: ' + d.kernel + ' (its own VM)' : ''));
+      if (d.vmContained) cap.push('PoC: root inside the Kata VM only — node03 is behind the hypervisor');
+      return { verdict: verdict, metrics: d, caption: cap.join(' · '), rules: rules };
+    }
+  };
+
+  /* ── CKS: Supply Chain Security — image trust: hadolint → keyless signing (Sigstore) → admission by identity — v1.14.0 (2026-12-09) ──
+   * Scene contract (cks-image-trust.glb, authored 2026-12-09 — the seventh CKS asset): git-repo / dockerfile with df-from, df-add,
+   * df-user; hadolint → lint-report (+ sim-lint-findings); ci-runner with ci-lint-gate (+ sim-gate-bypass) and oidc-token;
+   * fulcio-ca → cert-short-lived (+ sim-cert-expired); rekor-log (+ sim-rekor-proof); registry with image-artifact and
+   * signature-seal (+ sim-sig-foreign); kube-apiserver → policy-controller with cip-card / cip-identity (+ sim-identity-loose);
+   * ns-payments with ns-include-label (+ sim-ns-unenforced); payments-pod (+ sim-root-user, sim-admitted-bad, sim-denied).
+   * Rules follow hadolint, cosign and the Sigstore policy-controller: hadolint prints `Dockerfile:LINE CODE level: message` and
+   * exits 1 when any finding is at or above --failure-threshold (default info, so any finding fails); --failure-threshold error
+   * lets warnings such as DL3002 (last USER root) and DL3007 (:latest) through. `cosign sign` with no --key in a CI job with an
+   * OIDC token is keyless: Fulcio issues a certificate valid for 10 minutes binding an ephemeral key to the workflow identity
+   * (SAN = workflow ref, issuer https://token.actions.githubusercontent.com) and the signing event goes to Rekor. Verification
+   * needs an identity (--certificate-identity[-regexp]) and an issuer (--certificate-oidc-issuer[-regexp]), because Fulcio
+   * certifies anyone who has an OIDC account; an expired certificate still verifies when Rekor's integrated time falls inside
+   * its validity window, and fails without a log entry. The policy-controller webhook only validates namespaces labelled
+   * policy.sigstore.dev/include=true, and a ClusterImagePolicy with subjectRegExp ".*" trusts every identity. */
+  var IT_RELEASE_ID = 'https://github.com/acme/payments-api/.github/workflows/release.yml@refs/heads/main';
+  var IT_ISSUER = 'https://token.actions.githubusercontent.com';
+  var IT_LINT = {
+    latest: { line: 1, code: 'DL3007', level: 'warning', msg: 'Using latest is prone to errors if the image will ever update. Pin the version explicitly to a release tag' },
+    add: { line: 4, code: 'DL3020', level: 'error', msg: 'Use COPY instead of ADD for files and folders' },
+    root: { line: 7, code: 'DL3002', level: 'warning', msg: 'Last USER should not be root' }
+  };
+  var IT_LEVEL = { error: 3, warning: 2, info: 1, style: 0 };
+  /** hadolint over the Dockerfile state: findings and the exit code at a failure threshold (default 'info'). */
+  function itLint(s, threshold) {
+    var f = [];
+    if (s.dfLatest) f.push(IT_LINT.latest);
+    if (s.dfAdd) f.push(IT_LINT.add);
+    if (s.dfRoot) f.push(IT_LINT.root);
+    var t = IT_LEVEL[threshold || 'info'];
+    if (t == null) t = 1;
+    return { findings: f, exit: f.some(function (x) { return IT_LEVEL[x.level] >= t; }) ? 1 : 0 };
+  }
+  function cksTrustDecide(s) {
+    var lint = itLint(s, 'info'), gateLint = itLint(s, s.lintErrOnly ? 'error' : 'info');
+    var ciBlocks = !!s.lintGate && gateLint.exit !== 0;
+    var shipsRoot = !!s.dfRoot && !ciBlocks;
+    var timeOk = !s.certExpired || !!s.inRekor;
+    var sigValid = !!s.signed && timeOk;
+    var identityOk = sigValid && !!s.signedMain;
+    var enforced = !!s.policy && !!s.nsInclude;
+    var admitted = !enforced || (sigValid && (!!s.signedMain || !!s.policyLoose));
+    var badAdmitted = admitted && !identityOk;
+    var gaps = [];
+    if (lint.findings.length && !ciBlocks) gaps.push('hadolint findings shipped (' + lint.findings.map(function (x) { return x.code; }).join(', ') + ')');
+    if (ciBlocks) gaps.push('CI job stopped at the lint gate: nothing was signed or pushed');
+    if (shipsRoot) gaps.push('the released image runs as root (DL3002)');
+    if (s.signed && !s.signedMain) gaps.push('signature identity is not ' + IT_RELEASE_ID);
+    if (!s.signed) gaps.push('image has no signature');
+    if (s.signed && !timeOk) gaps.push('certificate expired and no Rekor entry proves when it signed');
+    if (!s.policy) gaps.push('no ClusterImagePolicy: admission checks nothing');
+    if (s.policy && !s.nsInclude) gaps.push('namespace payments lacks policy.sigstore.dev/include=true: the webhook skips it');
+    if (s.policy && s.policyLoose) gaps.push('ClusterImagePolicy trusts any identity (subjectRegExp ".*")');
+    return { lint: lint, gateLint: gateLint, ciBlocks: ciBlocks, shipsRoot: shipsRoot, timeOk: timeOk, sigValid: sigValid, identityOk: identityOk,
+      enforced: enforced, admitted: admitted, badAdmitted: badAdmitted, denied: !admitted, gaps: gaps,
+      podStatus: !admitted ? 'denied by policy.sigstore.dev (old pods keep serving)' : (badAdmitted ? 'Running an image that is not signed by the release workflow' : 'Running the release-signed digest') };
+  }
+  function itMix(p) { var b = { dfLatest: false, dfAdd: false, dfRoot: false, lintGate: true, lintErrOnly: false, lintWarn: false, signed: true, signedMain: true, certExpired: true, inRekor: true, policy: true, policyLoose: false, nsInclude: true }; for (var k in p) b[k] = p[k]; return b; }
+  var cksImageTrust = {
+    id: 'cks-image-trust',
+    title: 'CKS drill: image trust — hadolint as a CI gate, Sigstore keyless signing (OIDC → Fulcio → Rekor), and verifying the signer\'s identity at admission',
+    cert: 'CKS',
+    glb: '/assets/immersive/cks-image-trust.glb',
+    initial: itMix({}),
+    toggles: [
+      { id: 'dfRoot', label: 'Dockerfile last USER', on: 'root (DL3002)', off: '10001' },
+      { id: 'dfLatest', label: 'Dockerfile FROM', on: 'node:latest (DL3007)', off: 'node:22.11-bookworm-slim' },
+      { id: 'lintErrOnly', label: 'CI hadolint --failure-threshold', on: 'error (warnings pass)', off: 'default (info: any finding fails)' },
+      { id: 'signed', label: 'image signature (keyless)', on: 'signed', off: 'unsigned' },
+      { id: 'signedMain', label: 'signer identity', on: 'release.yml @ refs/heads/main', off: 'another workflow identity' },
+      { id: 'inRekor', label: 'Rekor transparency-log entry', on: 'logged', off: 'none (--tlog-upload=false)' },
+      { id: 'policy', label: 'ClusterImagePolicy payments-keyless', on: 'applied', off: 'missing' },
+      { id: 'policyLoose', label: 'policy identity', on: 'subjectRegExp ".*" (any)', off: 'exact issuer + subject' },
+      { id: 'nsInclude', label: 'namespace label policy.sigstore.dev/include', on: 'true', off: 'unset' }
+    ],
+    scenarios: [
+      { id: 'hadolint-default', label: 'hadolint, default threshold', set: itMix({ dfLatest: true, dfAdd: true, dfRoot: true, lintGate: false }),
+        predict: { q: 'The Dockerfile starts FROM node:latest, copies the app with ADD and ends with USER root. You run hadolint Dockerfile with no flags. What does it print and with which exit code?',
+          options: ['Only DL3020 (the ADD is an error); warnings are hidden unless you pass --verbose; exit 1',
+            'Three findings, one per line as Dockerfile:LINE CODE level: message — DL3007 warning (:latest), DL3020 error (ADD → COPY), DL3002 warning (last USER should not be root) — and exit 1, because the default --failure-threshold is info, so any finding fails',
+            'Three findings and exit 0: hadolint is advisory unless you pass --strict'],
+          answer: 1, why: 'hadolint parses the Dockerfile into an AST, runs its DL rules (and ShellCheck on RUN lines) and prints every finding with its line, rule code and severity. Its exit code is non-zero when any finding is at or above --failure-threshold, which defaults to info, so a bare hadolint fails on a single warning. That makes it a usable CI gate out of the box. The levels matter when a team loosens the gate: --failure-threshold error would pass this Dockerfile once the ADD is fixed, root user and all.' } },
+      { id: 'threshold-error', label: '--failure-threshold error', set: itMix({ dfLatest: true, dfRoot: true, lintErrOnly: true }),
+        predict: { q: 'CI runs hadolint --failure-threshold error Dockerfile under set -e. The ADD was fixed, but FROM node:latest and the final USER root are still there. What happens to the release?',
+          options: ['The job stops: hadolint always fails on DL3002 because running as root is a security finding',
+            'The job passes. DL3007 and DL3002 are warnings, below the error threshold, so hadolint prints them and exits 0; the image is built, signed and pushed, and it runs as root on a mutable base tag. A lint gate is only as strict as its threshold — pair it with runAsNonRoot at admission',
+            'The job passes, but cosign refuses to sign an image whose Dockerfile has warnings'],
+          answer: 1, why: 'Severity thresholds are where linting gates quietly stop gating. hadolint classifies DL3002 (last USER root) and DL3007 (:latest) as warnings, and --failure-threshold error only fails on errors. Teams raise the threshold to silence noise and lose the findings that matter. Prefer the default threshold plus targeted ignores (--ignore DLxxxx, or a # hadolint ignore=DLxxxx comment on the line before) for the rules you have consciously accepted. Signing is unrelated: cosign signs whatever digest it is given. A signature proves who built an image, not that it is safe.' } },
+      { id: 'keyless-sign', label: 'What keyless signing does', set: itMix({}),
+        predict: { q: 'In the GitHub Actions release job (permissions: id-token: write), the step is cosign sign --yes registry.example.com/payments/api@sha256:… with no --key. What happens?',
+          options: ['cosign fails: signing needs a key pair from cosign generate-key-pair',
+            'cosign signs with a key stored in the GitHub repository secrets',
+            'cosign requests the job\'s OIDC token, generates an ephemeral key pair, and Fulcio issues a code-signing certificate valid for 10 minutes that binds the public key to the workflow identity (SAN https://github.com/acme/payments-api/.github/workflows/release.yml@refs/heads/main, issuer https://token.actions.githubusercontent.com). The signature and certificate are pushed next to the image and the signing event is recorded in the Rekor transparency log; the private key is thrown away'],
+          answer: 2, why: 'Keyless signing replaces a long-lived private key with an identity. There is nothing to store in a secret, rotate or leak: the key lives for one signature, the certificate for 10 minutes, and what you trust later is the identity that Fulcio certified, backed by the public Rekor log. The trade-off moves to verification: because the identity is the only thing that distinguishes your signature from anyone else\'s, every verifier must pin the identity and the issuer.' } },
+      { id: 'verify-no-identity', label: 'cosign verify without an identity', set: itMix({}),
+        predict: { q: 'You run cosign verify registry.example.com/payments/api@sha256:… with no --key and no other flags against the keyless-signed release. What does cosign do?',
+          options: ['Refuses: --certificate-identity or --certificate-identity-regexp is required for verification in keyless mode, and so is --certificate-oidc-issuer (or its -regexp). Fulcio certifies anyone with a GitHub, Google or Microsoft account, so "has a valid Sigstore signature" proves nothing until you say whose signature you expect',
+            'Succeeds and prints the signer, since every Fulcio certificate is trusted',
+            'Downloads the public key from Rekor and verifies with it'],
+          answer: 0, why: 'Since cosign 2.0 a keyless verify requires both an identity and an issuer. The certificate chain only proves that Fulcio issued the certificate to someone who proved control of an OIDC identity; what makes it your release is the specific subject (here the release workflow on refs/heads/main) from the specific issuer. Pin both exactly where you can; when you must use -regexp, anchor it (^…$) to your organisation, repository, workflow and ref.' } },
+      { id: 'loose-identity', label: 'Policy trusts any identity', set: itMix({ policyLoose: true, signedMain: false }),
+        predict: { q: 'The ClusterImagePolicy for registry.example.com/payments/** has a keyless authority with issuerRegExp ".*" and subjectRegExp ".*". An attacker who can push to the registry signs their image keylessly from a workflow in their own GitHub repository, then deploys it to payments (namespace opted in). What does admission do?',
+          options: ['Denies it: the certificate was not issued to acme',
+            'Admits it. The signature and certificate are genuine — Fulcio certified the attacker\'s workflow, and Rekor logged it — and the policy accepts any subject from any issuer. Pin the issuer (https://token.actions.githubusercontent.com) and the exact subject of the release workflow on refs/heads/main',
+            'Admits it with a warning that the identity is unusual'],
+          answer: 1, why: 'A keyless policy with wildcard identities is equivalent to "any signature from anyone", and anyone can get a signature for free. The policy-controller (and Kyverno\'s keyless attestors, which take subject and issuer the same way) can only be as strict as the identities you list. Use exact values; if you need a pattern, anchor it to your repository and the protected branch, because a feature branch of your own repository is another identity too.' } },
+      { id: 'ns-not-included', label: 'Namespace not opted in', set: itMix({ nsInclude: false, signed: false, signedMain: false }),
+        predict: { q: 'The ClusterImagePolicy payments-keyless is correct and applied, the policy-controller pods are Running, and someone deploys an unsigned image to namespace payments. The namespace has no policy.sigstore.dev/include label. What happens?',
+          options: ['Admitted. The policy-controller webhook only validates namespaces labelled policy.sigstore.dev/include=true, so this namespace is never checked; kubectl label namespace payments policy.sigstore.dev/include=true turns enforcement on for new pods (existing pods are not re-checked)',
+            'Denied: a ClusterImagePolicy is cluster-scoped, so it applies everywhere',
+            'Denied, but only after the pod has started'],
+          answer: 0, why: 'The Sigstore policy-controller is opt-in per namespace: its webhook configuration selects namespaces carrying policy.sigstore.dev/include: "true". A perfect policy over an unlabelled namespace is a policy over nothing. Admission webhooks also only see new requests, so already-running pods keep running until they are replaced. Kyverno selects resources through each policy\'s match block instead, so the equivalent mistake there is a match that misses the namespace or kind.' } },
+      { id: 'expired-cert', label: 'Certificate expired days ago', set: itMix({ certExpired: true }),
+        predict: { q: 'The release was signed keylessly three days ago; its Fulcio certificate expired 10 minutes after signing. Today the policy-controller verifies the same digest. What happens?',
+          options: ['Verification fails: the certificate expired, so the image must be re-signed',
+            'Verification passes because cosign ignores certificate expiry in keyless mode',
+            'Verification passes. The Rekor entry carries an integrated time signed by the log, and the verifier checks that this moment falls inside the certificate\'s 10-minute validity window — the certificate only had to be valid when it signed. Without a transparency-log entry (or an RFC 3161 timestamp) the same expired certificate would fail'],
+          answer: 2, why: 'Short-lived certificates avoid revocation: a stolen ephemeral key is useless minutes later. What keeps old signatures verifiable is trusted time. Rekor records when the signature was made, and the verifier checks the log entry\'s inclusion proof and that the integrated time lies within NotBefore/NotAfter. That is why skipping the log (--tlog-upload=false) breaks keyless verification once the certificate expires, and why the log is also an audit trail: you can search it for every signature ever made with your identity.' } },
+      { id: 'heal', label: 'Reset', set: itMix({}) }
+    ],
+    derive: function (s) {
+      var d = cksTrustDecide(s), rules = [];
+      var ok = { tint: 'ok', glow: 0.3 }, off = { tint: 'muted', glow: 0.08 };
+      rules.push(rule('^df-from$', s.dfLatest ? { tint: 'warn', glow: 0.5 } : ok));
+      rules.push(rule('^df-add$', s.dfAdd ? { tint: 'deny', glow: 0.5 } : ok));
+      rules.push(rule('^df-user$', s.dfRoot ? { tint: 'warn', glow: 0.55 } : ok));
+      rules.push(rule('^(git-repo|dockerfile|ci-runner|registry|ns-payments)$', { tint: 'muted', glow: 0.1 }));
+      rules.push(rule('^(hadolint|kube-apiserver|fulcio-ca)$', { tint: 'gold', glow: 0.3 }));
+      rules.push(rule('^lint-report$', d.lint.findings.length ? { tint: 'warn', glow: 0.4 } : ok));
+      rules.push(rule('^sim-lint-findings$', d.lint.findings.length ? { show: true, tint: d.ciBlocks ? 'warn' : 'deny', glow: 0.7, pulse: !d.ciBlocks } : { hide: true }));
+      rules.push(rule('^ci-lint-gate$', !s.lintGate ? { tint: 'muted', glow: 0.05 } : (d.ciBlocks ? { tint: 'deny', glow: 0.6 } : (s.lintErrOnly ? { tint: 'warn', glow: 0.4 } : { tint: 'ok', glow: 0.45 }))));
+      rules.push(rule('^sim-gate-bypass$', s.lintGate && s.lintErrOnly && !d.ciBlocks && d.lint.findings.length ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
+      rules.push(rule('^oidc-token$', s.signed ? { tint: 'gold', glow: 0.45 } : off));
+      rules.push(rule('^cert-short-lived$', s.signed ? (s.signedMain ? { tint: 'ok', glow: 0.4 } : { tint: 'warn', glow: 0.5 }) : off));
+      rules.push(rule('^sim-cert-expired$', s.signed && s.certExpired ? { show: true, tint: d.timeOk ? 'gold' : 'deny', glow: 0.5, pulse: !d.timeOk } : { hide: true }));
+      rules.push(rule('^rekor-log$', s.inRekor ? { tint: 'ok', glow: 0.4 } : { tint: 'warn', glow: 0.4 }));
+      rules.push(rule('^sim-rekor-proof$', s.signed && s.inRekor ? { show: true, tint: 'ok', glow: 0.6 } : { hide: true }));
+      rules.push(rule('^image-artifact$', d.badAdmitted ? { tint: 'deny', glow: 0.5 } : ok));
+      rules.push(rule('^signature-seal$', !s.signed ? { tint: 'muted', glow: 0.05 } : (d.identityOk ? { tint: 'ok', glow: 0.55 } : { tint: 'warn', glow: 0.55 })));
+      rules.push(rule('^sim-sig-foreign$', s.signed && !s.signedMain ? { show: true, tint: 'deny', glow: 0.7, pulse: true } : { hide: true }));
+      rules.push(rule('^policy-controller$', d.enforced ? { tint: 'ok', glow: 0.45 } : { tint: 'warn', glow: 0.35 }));
+      rules.push(rule('^cip-card$', s.policy ? { tint: 'gold', glow: 0.35 } : { tint: 'deny', glow: 0.4 }));
+      rules.push(rule('^cip-identity$', !s.policy ? off : (s.policyLoose ? { tint: 'deny', glow: 0.6 } : ok)));
+      rules.push(rule('^sim-identity-loose$', s.policy && s.policyLoose ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
+      rules.push(rule('^ns-include-label$', s.nsInclude ? ok : { tint: 'warn', glow: 0.55 }));
+      rules.push(rule('^sim-ns-unenforced$', s.policy && !s.nsInclude ? { show: true, tint: 'deny', glow: 0.8, pulse: true } : { hide: true }));
+      rules.push(rule('^payments-pod$', d.badAdmitted ? { tint: 'deny', glow: 0.6 } : (d.denied ? { tint: 'muted', glow: 0.15 } : { tint: 'ok', glow: 0.4 })));
+      rules.push(rule('^sim-root-user$', d.shipsRoot ? { show: true, tint: 'warn', glow: 0.7, pulse: true } : { hide: true }));
+      rules.push(rule('^sim-admitted-bad$', d.badAdmitted ? { show: true, tint: 'deny', glow: 0.85, pulse: true } : { hide: true }));
+      rules.push(rule('^sim-denied$', d.denied ? { show: true, tint: 'ok', glow: 0.7 } : { hide: true }));
+      rules.push(rule('^edge-ci-(fulcio|rekor)$', s.signed ? { tint: 'ok', glow: 0.4 } : off));
+      rules.push(rule('^edge-ci-registry$', d.ciBlocks ? { tint: 'deny', glow: 0.4 } : { tint: 'ok', glow: 0.35 }));
+      rules.push(rule('^(edge-repo-lint|edge-lint-gate)$', { tint: 'gold', glow: 0.25 }));
+      rules.push(rule('^(edge-api-webhook|edge-webhook-registry|edge-webhook-rekor)$', d.enforced ? { tint: 'ok', glow: 0.4 } : off));
+      var verdict = d.badAdmitted ? 'exposed' : (d.gaps.length ? 'degraded' : 'healthy');
+      var cap = [];
+      cap.push('hadolint: ' + (d.lint.findings.length ? d.lint.findings.map(function (x) { return x.code + ' ' + x.level; }).join(', ') : 'clean') + (s.lintGate ? ' · CI ' + (d.ciBlocks ? 'stopped' : 'passed') + (s.lintErrOnly ? ' (--failure-threshold error)' : '') : ''));
+      cap.push('signature: ' + (!s.signed ? 'none' : (s.signedMain ? 'keyless, release.yml @ refs/heads/main' : 'keyless, another identity')) + (s.signed && s.certExpired ? (s.inRekor ? ' · cert expired, Rekor time inside its window' : ' · cert expired, no Rekor entry') : ''));
+      cap.push('admission: ' + (!s.policy ? 'no ClusterImagePolicy' : (!s.nsInclude ? 'payments not opted in (policy.sigstore.dev/include unset)' : (s.policyLoose ? 'policy trusts any identity' : 'pinned issuer + subject'))));
+      cap.push('pod: ' + d.podStatus);
+      if (d.shipsRoot) cap.push('image runs as root');
       return { verdict: verdict, metrics: d, caption: cap.join(' · '), rules: rules };
     }
   };
@@ -2480,7 +2703,7 @@
     'netpol-isolation': netpol, 'rbac-authz': rbac, 'sched-taints': sched, 'hpa-scale': hpa,
     'storage-csi': storage, 'ingress-routing': ingress, 'gateway-api': gateway, 'config-propagation': config, 'cni-network': cni,
     'mesh-mtls': mesh, 'control-plane-failure': controlPlane, 'node-troubleshoot': nodeTrouble, 'service-dns': serviceDns,
-    'cks-pod-security': cksPodSecurity, 'cks-supply-chain': cksSupplyChain, 'cks-runtime-security': cksRuntimeSecurity, 'cks-cluster-hardening': cksClusterHardening, 'cks-static-analysis': cksStaticAnalysis, 'cks-sandbox-runtime': cksSandboxRuntime };
+    'cks-pod-security': cksPodSecurity, 'cks-supply-chain': cksSupplyChain, 'cks-runtime-security': cksRuntimeSecurity, 'cks-cluster-hardening': cksClusterHardening, 'cks-static-analysis': cksStaticAnalysis, 'cks-sandbox-runtime': cksSandboxRuntime, 'cks-image-trust': cksImageTrust };
 
   function get(id) { return SIMS[id] || null; }
   function list() { return Object.keys(SIMS); }
@@ -2535,7 +2758,7 @@
   }
 
   return {
-    VERSION: '1.13.0',
+    VERSION: '1.14.0',
     TINTS: TINTS,
     VERDICT_TONE: VERDICT_TONE,
     verdictTone: verdictTone,
@@ -2572,6 +2795,11 @@
     cksW1Decide: cksW1Decide,
     cksStaticDecide: cksStaticDecide,
     cksSandboxDecide: cksSandboxDecide,
+    cksTrustDecide: cksTrustDecide,
+    itLint: itLint,
+    IT_LINT: IT_LINT,
+    IT_RELEASE_ID: IT_RELEASE_ID,
+    IT_ISSUER: IT_ISSUER,
     SA_POS: SA_POS,
     CH_CHECKS: CH_CHECKS,
     shuffleOrder: shuffleOrder,

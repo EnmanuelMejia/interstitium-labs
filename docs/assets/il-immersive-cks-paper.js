@@ -1,5 +1,5 @@
 /**
- * IL CKS hands-on paper v1.3.0 (2026-11-13; v1.2.0 2026-11-11; v1.1.0 2026-11-10; v1.0.0 2026-11-09) — a timed, PERFORMANCE-BASED mock for the CKS, over the six authored CKS
+ * IL CKS hands-on paper v1.4.0 (2026-12-09; v1.3.0 2026-11-13; v1.2.0 2026-11-11; v1.1.0 2026-11-10; v1.0.0 2026-11-09) — a timed, PERFORMANCE-BASED mock for the CKS, over the six authored CKS
  * glTF scenes (plus the RBAC and NetworkPolicy scenes the CKS blueprint shares with the CKA) and their CLI packs.
  *
  * Would Elon be impressed by a CKS track whose only "exam" is predict-then-reveal multiple choice, when the real CKS is
@@ -50,6 +50,13 @@
  * Honest scope: the other clusters are empty stand-ins, not modelled clusters; switching is not a scored checkpoint (as on
  * the exam, the cost of forgetting is that the work lands elsewhere); only kubectl is context-bound.
  *
+ * v1.4.0 (2026-12-09) — 28 tasks (+4): Kata Containers (cks-kata-vm, Minimize Microservice Vulnerabilities) and the seventh CKS
+ * scene, image trust (cks-hadolint-gate, cks-keyless-verify, cks-keyless-admission, Supply Chain Security): hadolint as a CI gate,
+ * Sigstore keyless verify pinned to an identity and issuer, and a policy-controller ClusterImagePolicy that checks nothing
+ * until the namespace opts in. They vary namespace / registry / tag names like the other tasks (the GitHub workflow identity
+ * swaps with them, so a pinned identity typed from memory of a drill fails on a varied paper). The task and name draws for a
+ * seed change (a bigger bank), the fault and context draw rules do not.
+ *
  * Honest scope: SIMULATED shell over the in-browser rules engine (real CLI syntax, computed output). Not a live
  * cluster, not killer.sh, not the CNCF CKS — Falco, AppArmor, kube-bench, kubesec, KubeLinter, Trivy, cosign and gVisor
  * are rules-engine stand-ins, not real tools, kernels or sandboxes. Scores stay on this device (il.cksPaper.v1).
@@ -62,13 +69,13 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (TS) {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var STORE_KEY = 'il.cksPaper.v1';
   var SRC = 'cks-paper';
   var HINT_CREDIT = TS ? TS.HINT_CREDIT : 0.5;
   /* The CKS passing score is 67% (Linux Foundation candidate handbook); this bar mirrors it as a study bar, not a CNCF result. */
   var DEFAULTS = { count: 6, minutes: 36, passPct: 67 };
-  var HONESTY = 'Timed hands-on CKS paper in a SIMULATED shell over in-browser 3D drills (rules engine, computed output). Not a live cluster, not killer.sh, not the CNCF CKS. Falco, AppArmor, kube-bench, kubesec, KubeLinter, Trivy, cosign and gVisor are rules-engine stand-ins — a study signal, not a predicted exam score. Names, ports, registry and tags are re-drawn per paper seed; the three kube-bench tasks also draw a seeded fault variant (which node — controlplane or node01 over ssh — and which kubelet / API server settings are broken), from 7 authored faults. Each scene on a paper is its own cluster with a seeded kubectl context; kubectl on any other context reaches an empty stand-in cluster, not the task.';
+  var HONESTY = 'Timed hands-on CKS paper in a SIMULATED shell over in-browser 3D drills (rules engine, computed output). Not a live cluster, not killer.sh, not the CNCF CKS. Falco, AppArmor, kube-bench, kubesec, KubeLinter, Trivy, cosign (key pair and keyless), hadolint, gVisor and Kata are rules-engine stand-ins — a study signal, not a predicted exam score. Names, ports, registry and tags are re-drawn per paper seed; the three kube-bench tasks also draw a seeded fault variant (which node — controlplane or node01 over ssh — and which kubelet / API server settings are broken), from 7 authored faults. Each scene on a paper is its own cluster with a seeded kubectl context; kubectl on any other context reaches an empty stand-in cluster, not the task.';
 
   /**
    * The six official CNCF CKS domains (curriculum v1.34 weights, identical to ILImmersiveExam.CKS_BLUEPRINT).
@@ -87,7 +94,7 @@
   var ANCHOR = {
     'cks-pod-security': 'cks-pod-security', 'cks-supply-chain': 'cks-supply-chain', 'cks-runtime-security': 'cks-runtime-security',
     'cks-cluster-hardening': 'cks-cluster-hardening', 'cks-static-analysis': 'cks-static-analysis', 'cks-sandbox-runtime': 'cks-sandbox-runtime',
-    'rbac-authz': 'cka-rbac', 'netpol-isolation': 'cka-network-policy'
+    'cks-image-trust': 'cks-image-trust', 'rbac-authz': 'cka-rbac', 'netpol-isolation': 'cka-network-policy'
   };
 
   /**
@@ -127,6 +134,8 @@
       ticket: 'Host node01. RuntimeClass gvisor exists and the new payments-api pod is scheduled to node01, but it never starts. Find the kubelet\'s reason, enable the runsc runtime in containerd\'s configuration, apply it, prove the same pod starts, and show gVisor\'s boot messages from inside it.' },
     { id: 'cks-gvisor-overhead', area: 'microservice', simId: 'cks-sandbox-runtime', taskId: 'blast-radius', pre: 0,
       ticket: 'Host node01. Show what the lab kernel-bug PoC (/lab/kernel-bug-poc) does from the runc pod, inspect RuntimeClass gvisor, apply the complete runtimeclass-gvisor.yaml, try the 800m variant (payments-api-gvisor-big.yaml) and explain its state, fall back to payments-api-gvisor.yaml, and re-run the PoC in the sandboxed pod.' },
+    { id: 'cks-kata-vm', area: 'microservice', simId: 'cks-sandbox-runtime', taskId: 'kata-vm', pre: 0,
+      ticket: 'Host node01. Move payments-api into a Kata Containers VM with the prepared payments-api-kata.yaml (RuntimeClass kata-qemu). Find why the new pod never starts, prove whether node01 can run a VM at all and which node kata-deploy prepared, fix RuntimeClass kata-qemu from runtimeclass-kata.yaml, get the pod running on the right node and prove from inside it that it has its own kernel and that the lab PoC (/lab/kernel-bug-poc) cannot reach the host.' },
     /* Supply Chain Security — admission allow-list, scanning, SBOM, signing, static analysis. */
     { id: 'cks-allowed-registries', area: 'supply', simId: 'cks-supply-chain', taskId: 'allowed-registries', pre: 0,
       ticket: 'Namespace payments. payments-api was switched to an unvetted docker.io image. Show which image runs, read and apply allowed-registries.yaml (only registry.example.com/ admitted), roll back to the CI-built digest (payments-api-digest.yaml), and prove payments-api-dockerio.yaml is now denied.' },
@@ -142,6 +151,12 @@
       ticket: 'Runner shell. Lint payments-api.yaml with KubeLinter (.kube-linter.yaml): someone silenced a check with an ignore annotation, the API secret is a literal env value and the image is :latest. Remove the annotation, fix privileged, move the secret to a secretKeyRef (Secret payments-api, key api-secret), pin payments-api:1.4.2 and lint clean.' },
     { id: 'cks-image-user', area: 'supply', simId: 'cks-static-analysis', taskId: 'image-user', pre: 0,
       ticket: 'Runner shell. payments-api.yaml sets runAsNonRoot: true over payments-api:latest. Apply it, find the stuck pod and the kubelet\'s reason, show what KubeLinter does and does not catch, pin the non-root build payments-api:1.4.2, roll it out and prove both new pods run.' },
+    { id: 'cks-hadolint-gate', area: 'supply', simId: 'cks-image-trust', taskId: 'hadolint-gate', pre: 0,
+      ticket: 'Release workstation, checkout of acme/payments-api. The last release of registry.example.com/payments/api:2.4.1 runs as root on a :latest base although the release job lints the Dockerfile. Show what hadolint reports with its default settings, find why the job still released it, make the lint step fail on every finding, prove the job now stops before anything is pushed, fix the Dockerfile from the reviewed Dockerfile.hardened, lint it clean and release through the job.' },
+    { id: 'cks-keyless-verify', area: 'supply', simId: 'cks-image-trust', taskId: 'keyless-verify', pre: 0,
+      ticket: 'registry.example.com/payments/api:2.4.1 was signed keylessly (Sigstore) by the release workflow release.yml of acme/payments-api on refs/heads/main, issuer GitHub Actions (https://token.actions.githubusercontent.com). Verify it pinned to exactly that identity and issuer, find its entry in the Rekor log, prove 2.5.0-rc1 does not pass the same check, and report which identity signed 2.5.0-rc1.' },
+    { id: 'cks-keyless-admission', area: 'supply', simId: 'cks-image-trust', taskId: 'admission-keyless', pre: 0,
+      ticket: 'Namespace payments. Only registry.example.com/payments/api images keyless-signed by release.yml on refs/heads/main may run there. Read and apply the Sigstore policy-controller policy cluster-image-policy.yaml, find out why the unsigned payments-api-hotfix.yaml is still admitted and fix that, prove the hotfix and the release candidate (payments-api-rc.yaml) are now refused, and leave payments-api on the signed release 2.4.1 (payments-api-release.yaml).' },
     /* Monitoring, Logging & Runtime Security — audit, Falco, immutability. */
     { id: 'cks-audit-log', area: 'runtime', simId: 'cks-pod-security', taskId: 'audit-log', pre: 0,
       ticket: 'Host controlplane. Security needs to know who reads Secret payments/db-creds, but the API server writes no audit log. Find why from the kube-apiserver manifest and the audit policy, enable the log backend, wait for the API server, read the Secret once and find that event in /var/log/kubernetes/audit/audit.log.' },
@@ -183,7 +198,8 @@
     'cks-rbac-revoke': ['bob', 'dev'],
     'cks-apparmor': ['payments', 'k8s-deny-write'],
     'cks-psa-enforce': ['payments'], 'cks-harden-pod': ['payments'],
-    'cks-gvisor-runtimeclass': ['payments'], 'cks-gvisor-handler': ['payments'], 'cks-gvisor-overhead': ['payments'],
+    'cks-gvisor-runtimeclass': ['payments'], 'cks-gvisor-handler': ['payments'], 'cks-gvisor-overhead': ['payments'], 'cks-kata-vm': ['payments'],
+    'cks-hadolint-gate': ['payments', 'registry.example.com', '2.4.1'], 'cks-keyless-verify': ['payments', 'registry.example.com', '2.4.1'], 'cks-keyless-admission': ['payments', 'registry.example.com', '2.4.1'],
     'cks-allowed-registries': ['payments', 'registry.example.com'],
     'cks-trivy-gate': ['payments', 'registry.example.com', '2.4.1'],
     'cks-sbom': ['payments', 'registry.example.com', '2.4.1'],
