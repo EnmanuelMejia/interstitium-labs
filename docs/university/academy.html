@@ -10,11 +10,11 @@
 <meta property="og:site_name" content="Interstitium Labs Learning University">
 <meta property="og:url" content="https://interstitiumlabs.dev/university/academy.html">
 <meta property="og:title" content="Interstitium Labs — Learning University">
-<meta property="og:description" content="A knowledge operating system. 23 academies, 134 learning paths, 646 modules, adaptive mastery. A plant, not a video LMS.">
+<meta property="og:description" content="A knowledge operating system. 37 courses, 134 learning paths, 646 modules, adaptive mastery. A plant, not a video LMS.">
 <meta property="og:image" content="https://interstitiumlabs.dev/university/assets/sigil-hero-static.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Interstitium Labs — Learning University">
-<meta name="twitter:description" content="23 academies, 134 paths, 646 modules. Structured sittings, adaptive math, Socratic AI tutor.">
+<meta name="twitter:description" content="37 courses, 134 paths, 646 modules. Structured sittings, adaptive math, Socratic AI tutor.">
 <meta name="twitter:image" content="https://interstitiumlabs.dev/university/assets/sigil-hero-static.png">
 <link rel="canonical" href="https://interstitiumlabs.dev/university/academy.html">
 
@@ -114,17 +114,14 @@
     document.getElementById('acad-code-crumb').textContent = a.code;
     document.getElementById('acad-h').textContent = a.code + ' · ' + a.name;
     document.getElementById('acad-blurb').textContent = a.blurb || a.tagline || '';
-    var FREE_COURSE_CODES = { 'IL-27': 1, 'IL-28': 1, 'IL-29': 1 };
     var cta = document.getElementById('acad-course-cta');
     if (cta) {
       var cslug = COURSE_SLUGS[a.code];
       if (!cslug) {
         cta.innerHTML = '';
       } else {
-        /* Paywall badge (2026-10-08): FREE for IL-27/28/29, $249 badge for paid courses. */
-        var badge = FREE_COURSE_CODES[a.code]
-          ? '<span class="il-badge il-badge-free">FREE · open access</span>'
-          : '<span class="il-badge il-badge-paid"><svg class="il-lock-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>$249 · unlocks at checkout</span>';
+        /* All courses are free to learners. */
+        var badge = '<span class="il-badge il-badge-free">FREE · open access</span>';
         cta.innerHTML = badge +
           '<div style="margin-top:.7rem"><a class="btn" href="course.html?course=' + IL.esc(cslug) + '">' +
           'Launch the interactive course — 6-tab shell, Noah AI tutor</a></div>';

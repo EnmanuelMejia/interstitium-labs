@@ -36,8 +36,9 @@
 | GET | `/api/pay/stripe/return` | Stripe return → session verify → success page |
 | GET | `/api/pay/paypal/cancel` | → `/enroll/cancel.html` |
 
-Prices are server-side only (`prep-sprint` $149, `devsecops-mastery` $499,
-`full-academy` $799); the browser never sends an amount.
+Learner-facing catalog prices are free. Dormant payment-route item ids remain
+server-side only; the browser never sends an amount. Checkout stays locked
+while free mode is on, and no payments are taken.
 
 ---
 

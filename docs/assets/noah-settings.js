@@ -733,12 +733,10 @@
   function renderPayments() {
     var el = slot('payments');
     el.innerHTML =
-      '<p class="ils-note">Courses are $249 each or $999 for the full bundle (IL-27/28/29 are always free). ' +
-      'Card and wallet payments run through Stripe / PayPal at checkout — your card details are never stored here.</p>' +
-      '<p><a class="ils-btn" href="/enroll/">See plans &amp; enroll</a> ' +
+      '<p class="ils-note">Every Interstitium Labs course is free to learners. There is no paid tier and no checkout charge.</p>' +
+      '<p><a class="ils-btn" href="/enroll/">Enroll free</a> ' +
       (state.me ? '<a class="ils-btn ghost" href="/api/account/export">My orders (in data export)</a>' : '') + '</p>' +
-      '<p class="ils-note">Crypto checkout confirms manually after you submit a transaction hash — ' +
-      'an order only counts as paid once it is verified.</p>';
+      '<p class="ils-note">Checkout stays locked while free mode is on. No payments are taken.</p>';
     /* Wallet surface (parity-plus): read-only orders + entitlements. */
     if (state.me) {
       api('/api/noah/wallet').then(function (r) {

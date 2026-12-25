@@ -6,10 +6,9 @@
  * Stripe/PayPal/NOWPayments hosted checkout, or render the direct-wallet
  * panel (address + QR + tag/memo) with a transaction-hash submission form.
  *
- * Prices are display-only here; the Worker is the price authority.
- * Course prices shown are researched 2026-10-08 ($249/course, $999 bundle;
- * see payment-routes.js PAYWALL_CONFIG); the server decides the real amount
- * at /api/pay/create.
+ * Display prices are FREE: the flagship is free to learners. checkout.html
+ * still loads this file, and item ids still match payment-routes.js so the
+ * locked checkout page keeps resolving. No current paid prices are shown.
  * No secrets, no keys, no wallet addresses are hardcoded in this file —
  * direct addresses come from GET /api/pay/ud at runtime.
  */
@@ -19,52 +18,51 @@
   var TIERS = {
     "prep-sprint": {
       name: "Prep Sprint",
-      price: "$149",
+      price: "FREE",
       blurb: "The complete interview-prep track: a structured 3-phase study plan plus timed drill packs.",
     },
     "devsecops-mastery": {
       name: "DevSecOps Mastery",
-      price: "$499",
+      price: "FREE",
       blurb: "The 52-week DevSecOps path with weekly build artifacts, SuperLab hardening loops, and Noah side-quests.",
     },
     "full-academy": {
       name: "Full Academy",
-      price: "$799",
+      price: "FREE",
       blurb: "Prep Sprint plus DevSecOps Mastery, with orientation across the whole knowledge OS.",
     },
   };
 
-  /* Paywalled courses (display prices — researched 2026-10-08: $249/course,
-     $999 bundle; server is the price authority, see payment-routes.js).
+  /* Course catalog entries. Display price is FREE for every item.
      Item ids match server ITEMS keys exactly (the course JSON slugs). */
   var COURSES = {
-    "il-01-esoteric-foundations": { name: "IL-01 · Esoteric Foundations", price: "$249" },
-    "il-02-mathematical-maturity-engine": { name: "IL-02 · Mathematical Maturity Engine", price: "$249" },
-    "il-03-programming-language-forge": { name: "IL-03 · Programming Language Forge", price: "$249" },
-    "il-04-systems-linux-windows-networks": { name: "IL-04 · Systems, Linux, Windows & Networks", price: "$249" },
-    "il-05-cloud-devsecops-platform-sre": { name: "IL-05 · Cloud, DevSecOps, Platform & SRE", price: "$249" },
-    "il-06-cybersecurity-secure-engineering": { name: "IL-06 · Cybersecurity & Secure Engineering", price: "$249" },
-    "il-07-data-engineering-analytics-ai": { name: "IL-07 · SQL, Data Engineering, Analytics & AI", price: "$249" },
-    "il-08-algorithms-compilers-distributed-formal": { name: "IL-08 · Algorithms, Compilers, Distributed & Formal", price: "$249" },
-    "il-09-adaptive-certification-command": { name: "IL-09 · Adaptive Certification Command", price: "$249" },
-    "il-10-portfolio-career-professional-practice": { name: "IL-10 · Portfolio, Career & Professional Practice", price: "$249" },
-    "il-11-zero-trust-endpoint-defense": { name: "IL-11 · Zero Trust & Endpoint Defense", price: "$249" },
-    "il-12-ai-engineering": { name: "IL-12 · AI Engineering", price: "$249" },
-    "il-13-software-engineering-interview-prep": { name: "IL-13 · Software Engineering Interview Prep", price: "$249" },
-    "il-14-sre-devops-cloud-security-interview-prep": { name: "IL-14 · SRE, DevOps, Cloud & Security Interview Prep", price: "$249" },
-    "il-15-data-engineering-analytics-interview-prep": { name: "IL-15 · Data Engineering & Analytics Interview Prep", price: "$249" },
-    "il-16-machine-learning-ai-engineering": { name: "IL-16 · Machine Learning & AI Engineering", price: "$249" },
-    "il-17-agentic-ai-engineering": { name: "IL-17 · Agentic AI Engineering", price: "$249" },
-    "il-18-technical-leadership-interview-prep": { name: "IL-18 · Technical Leadership Interview Prep", price: "$249" },
-    "il-19-multicloud-devops-ai-bootcamp": { name: "IL-19 · MultiCloud, DevOps & AI Bootcamp", price: "$249" },
-    "il-20-mathematics": { name: "IL-20 · Mathematics for Engineers & Scientists", price: "$249" },
-    "il-21-humanities": { name: "IL-21 · Humanities for Technologists", price: "$249" },
-    "il-22-esoteric-secret-knowledge": { name: "IL-22 · The Deep Library — Esoteric & Secret Knowledge", price: "$249" },
-    "il-23-frontier-knowledge": { name: "IL-23 · The Frontier — Cutting-Edge Research Distilled", price: "$249" },
-    "il-24-threatlocker-assessment-prep-cbt": { name: "IL-24 · ThreatLocker Assessment Prep CBT", price: "$249" },
-    "il-25-cybersecurity-professional-certificate": { name: "IL-25 · Professional Certificate in Cybersecurity", price: "$249" },
-    "il-26-data-analyst-certification-senior-mastery": { name: "IL-26 · Data Analyst Certification & Senior Mastery Bootcamp", price: "$249" },
-    "all-courses": { name: "All Courses Bundle (IL-01–IL-26)", price: "$999" },
+    "il-01-esoteric-foundations": { name: "IL-01 · Esoteric Foundations", price: "FREE" },
+    "il-02-mathematical-maturity-engine": { name: "IL-02 · Mathematical Maturity Engine", price: "FREE" },
+    "il-03-programming-language-forge": { name: "IL-03 · Programming Language Forge", price: "FREE" },
+    "il-04-systems-linux-windows-networks": { name: "IL-04 · Systems, Linux, Windows & Networks", price: "FREE" },
+    "il-05-cloud-devsecops-platform-sre": { name: "IL-05 · Cloud, DevSecOps, Platform & SRE", price: "FREE" },
+    "il-06-cybersecurity-secure-engineering": { name: "IL-06 · Cybersecurity & Secure Engineering", price: "FREE" },
+    "il-07-data-engineering-analytics-ai": { name: "IL-07 · SQL, Data Engineering, Analytics & AI", price: "FREE" },
+    "il-08-algorithms-compilers-distributed-formal": { name: "IL-08 · Algorithms, Compilers, Distributed & Formal", price: "FREE" },
+    "il-09-adaptive-certification-command": { name: "IL-09 · Adaptive Certification Command", price: "FREE" },
+    "il-10-portfolio-career-professional-practice": { name: "IL-10 · Portfolio, Career & Professional Practice", price: "FREE" },
+    "il-11-zero-trust-endpoint-defense": { name: "IL-11 · Zero Trust & Endpoint Defense", price: "FREE" },
+    "il-12-ai-engineering": { name: "IL-12 · AI Engineering", price: "FREE" },
+    "il-13-software-engineering-interview-prep": { name: "IL-13 · Software Engineering Interview Prep", price: "FREE" },
+    "il-14-sre-devops-cloud-security-interview-prep": { name: "IL-14 · SRE, DevOps, Cloud & Security Interview Prep", price: "FREE" },
+    "il-15-data-engineering-analytics-interview-prep": { name: "IL-15 · Data Engineering & Analytics Interview Prep", price: "FREE" },
+    "il-16-machine-learning-ai-engineering": { name: "IL-16 · Machine Learning & AI Engineering", price: "FREE" },
+    "il-17-agentic-ai-engineering": { name: "IL-17 · Agentic AI Engineering", price: "FREE" },
+    "il-18-technical-leadership-interview-prep": { name: "IL-18 · Technical Leadership Interview Prep", price: "FREE" },
+    "il-19-multicloud-devops-ai-bootcamp": { name: "IL-19 · MultiCloud, DevOps & AI Bootcamp", price: "FREE" },
+    "il-20-mathematics": { name: "IL-20 · Mathematics for Engineers & Scientists", price: "FREE" },
+    "il-21-humanities": { name: "IL-21 · Humanities for Technologists", price: "FREE" },
+    "il-22-esoteric-secret-knowledge": { name: "IL-22 · The Deep Library — Esoteric & Secret Knowledge", price: "FREE" },
+    "il-23-frontier-knowledge": { name: "IL-23 · The Frontier — Cutting-Edge Research Distilled", price: "FREE" },
+    "il-24-threatlocker-assessment-prep-cbt": { name: "IL-24 · ThreatLocker Assessment Prep CBT", price: "FREE" },
+    "il-25-cybersecurity-professional-certificate": { name: "IL-25 · Professional Certificate in Cybersecurity", price: "FREE" },
+    "il-26-data-analyst-certification-senior-mastery": { name: "IL-26 · Data Analyst Certification & Senior Mastery Bootcamp", price: "FREE" },
+    "all-courses": { name: "All Courses Bundle (IL-01–IL-26)", price: "FREE" },
   };
 
   var COINS = [
@@ -240,7 +238,7 @@
       '<section class="il-card" aria-label="Order summary"><div class="il-order">' +
       "<div><h2 class='il-order__tier'>" + esc(tier.name) + "</h2>" +
       '<p class="il-order__blurb">' + esc(tier.blurb) + "</p></div>" +
-      '<div><span class="il-order__price">' + esc(tier.price) + '</span><span class="il-order__per">one-time · USD</span></div>' +
+      '<div><span class="il-order__price">' + esc(tier.price) + '</span><span class="il-order__per">free for learners</span></div>' +
       "</div></section>" +
       '<form id="il-form" novalidate>' +
       '<div class="il-field"><label class="il-label" for="il-email">Email for your receipt</label>' +
@@ -249,7 +247,7 @@
       '<div class="il-field"><span class="il-label" id="il-paywith">Pay with</span>' +
       '<div class="il-providers" role="group" aria-labelledby="il-paywith">' + providerCards() + "</div></div>" +
       '<div id="il-crypto">' + cryptoSection() + "</div>" +
-      '<button class="il-pay" id="il-paybtn" type="submit">Pay ' + esc(tier.price) + "</button>" +
+      '<button class="il-pay" id="il-paybtn" type="submit">Continue</button>' +
       '<p class="il-secure">Secured by Stripe, PayPal, or on-chain transfer. Interstitium Labs never sees your card number.</p>' +
       "</form>";
     root.innerHTML = html;
