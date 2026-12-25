@@ -76,9 +76,9 @@
 
     grid.innerHTML =
       '<article class="rounded-xl border border-paper/10 bg-panel p-6 sm:p-8 lg:col-span-3">' +
-      '<p class="font-mono text-[0.62rem] uppercase tracking-[0.22em] text-cyan">Enrollment opens soon</p>' +
-      '<h2 class="mt-3 font-display text-2xl tracking-[-0.02em]">Seats not for sale yet</h2>' +
-      '<p class="mt-4 max-w-2xl text-sm leading-relaxed text-muted">Pricing is shown for planning — checkout opens when enrollment goes live. Join the waitlist and we will email you first.</p>' +
+      '<p class="font-mono text-[0.62rem] uppercase tracking-[0.22em] text-cyan">Free to learners</p>' +
+      '<h2 class="mt-3 font-display text-2xl tracking-[-0.02em]">The flagship is free</h2>' +
+      '<p class="mt-4 max-w-2xl text-sm leading-relaxed text-muted">Every path is free to learners. Checkout stays locked while free mode is on. Join the waitlist if you want enrollment updates.</p>' +
       '<ul class="mt-6 grid gap-3 sm:grid-cols-3">' +
       (cfg.tiers || [])
         .map(function (t) {

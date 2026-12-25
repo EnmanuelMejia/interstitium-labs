@@ -4146,9 +4146,10 @@
     });
     return out;
   }
+  function saJsonString(v) { return JSON.stringify(String(v == null ? '' : v)); }
   function saKubesecJson(d) {
-    function rows(list) { return list.map(function (r, i) { return '        {"id": "' + r.id + '", "reason": "' + r.reason.replace(/"/g, '\\"') + '", "points": ' + r.points + '}' + (i < list.length - 1 ? ',' : ''); }); }
-    var out = ['[', '  {', '    "object": "Deployment/payments-api.payments",', '    "valid": true,', '    "fileName": "' + SA_FILE + '",', '    "message": "' + d.kubesecMsg + '",', '    "score": ' + d.score + ',', '    "scoring": {'];
+    function rows(list) { return list.map(function (r, i) { return '        {"id": ' + saJsonString(r.id) + ', "reason": ' + saJsonString(r.reason) + ', "points": ' + r.points + '}' + (i < list.length - 1 ? ',' : ''); }); }
+    var out = ['[', '  {', '    "object": "Deployment/payments-api.payments",', '    "valid": true,', '    "fileName": ' + saJsonString(SA_FILE) + ',', '    "message": ' + saJsonString(d.kubesecMsg) + ',', '    "score": ' + d.score + ',', '    "scoring": {'];
     var parts = [['critical', d.critical], ['passed', d.passed], ['advise', d.advise]].filter(function (p) { return p[1].length; });
     parts.forEach(function (p, k) { out.push('      "' + p[0] + '": ['); out = out.concat(rows(p[1])); out.push('      ]' + (k < parts.length - 1 ? ',' : '')); });
     return out.concat(['    }', '  }', ']']);

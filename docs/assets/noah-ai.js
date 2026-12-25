@@ -229,7 +229,7 @@
     'Try rephrasing, or start from [DevOps Zero to Hire](/paths/devops-zero-to-hire/), [Deep Work](/learn/deep-work/), or the [Study Protocol](/learn/study-protocol/).';
 
   /* ============ Course-aware tutoring =================================
-     The knowledge bundle carries all 29 university courses (built from the
+     The knowledge bundle carries the university courses (built from the
      course JSON catalog). These helpers give direct, cited answers about
      the catalog: listing, lookup by IL code, and keyword recommendation.
      Nothing is invented — every course comes from the bundle. */
@@ -244,17 +244,11 @@
   function answerCourseList() {
     var courses = courseEntries();
     if (!courses.length) return null;
-    var free = [], paid = [], i, code;
-    for (i = 0; i < courses.length; i++) {
-      code = courseCodeOf(courses[i]);
-      if (/IL-(27|28|29)/.test(code)) free.push(courses[i]); else paid.push(courses[i]);
-    }
-    var reply = '**The university catalog** — ' + courses.length + ' interactive bootcamps:\n\n**Free right now:**\n';
-    for (i = 0; i < free.length; i++) reply += '- [' + free[i].t + '](' + free[i].u + ')\n';
-    reply += '\n**Full catalog** (26 more, from $249):\n';
+    var i;
+    var reply = '**The university catalog** — ' + courses.length + ' interactive bootcamps, all free to learners:\n\n';
     var shown = 0;
-    for (i = 0; i < paid.length && shown < 8; i++, shown++) reply += '- [' + paid[i].t + '](' + paid[i].u + ')\n';
-    if (paid.length > shown) reply += '- …and ' + (paid.length - shown) + ' more in the [full catalog](/university/).\n';
+    for (i = 0; i < courses.length && shown < 8; i++, shown++) reply += '- [' + courses[i].t + '](' + courses[i].u + ')\n';
+    if (courses.length > shown) reply += '- …and ' + (courses.length - shown) + ' more in the [full catalog](/university/).\n';
     reply += '\nTell me your goal — a cert, an interview, a role — and I\u2019ll point you at the right one.';
     return { reply: reply, nudges: [] };
   }

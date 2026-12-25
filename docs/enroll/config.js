@@ -19,7 +19,7 @@ window.IL_ENROLL = {
   paymentsLive: false,
   // Flip paymentsLive to true only after live links are pasted and tested.
   disclaimer:
-    "Checkout opens soon — join the waitlist and we'll email you the moment seats go live.",
+    "Learning is free. Checkout stays locked while free mode is on.",
   tiers: [
     {
       id: "prep-sprint",
@@ -27,7 +27,7 @@ window.IL_ENROLL = {
       badge: "Interview prep",
       blurb:
         "The complete interview-prep track: a structured 3-phase study plan (math, programming, DevOps) plus timed drill packs built from real question banks. A study path — not employment, no placement.",
-      publishablePrice: "$149",
+      publishablePrice: "FREE",
       period: "one-time",
       features: [
         "3-phase prep syllabus: math, programming, DevOps",
@@ -45,7 +45,7 @@ window.IL_ENROLL = {
       badge: "12-month path",
       blurb:
         "The 52-week DevSecOps path: foundations, platform and cloud, then Kubernetes plus security — with weekly build artifacts, SuperLab hardening loops, Adapt gates, and Noah side-quests on every phase. Maps your study to AZ-104 / AZ-400 / CKA / CKS exam shapes. Honest third-party prep: no vendor affiliation, no exam vouchers bundled.",
-      publishablePrice: "$499",
+      publishablePrice: "FREE",
       period: "one-time",
       features: [
         "52-week phased curriculum with weekly build artifacts",
@@ -63,12 +63,12 @@ window.IL_ENROLL = {
       name: "Full Academy",
       badge: "Everything",
       blurb:
-        "Prep Sprint plus DevSecOps Mastery, with orientation across the whole knowledge OS: ten academies, five deep tracks, 68 certification bootcamps, role tracks, and labs. One payment for the full surface.",
-      publishablePrice: "$799",
+        "Prep Sprint plus DevSecOps Mastery, with orientation across the whole knowledge OS: 685 programs and 37 courses, role tracks, and labs. Free for learners.",
+      publishablePrice: "FREE",
       period: "one-time",
       features: [
         "Everything in Prep Sprint and DevSecOps Mastery",
-        "Full catalog orientation: 10 academies, 5 deep tracks, 75 bootcamps",
+        "Full catalog orientation: 685 programs and 37 courses",
         "Priority reply window with the founder",
       ],
       stripeEnabled: false,

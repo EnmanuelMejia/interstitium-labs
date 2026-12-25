@@ -4,8 +4,8 @@
  *
  * API:
  *   ILCineCards.render(container, programCode)   -> HTMLElement | null
- *   ILCineCards.renderAll(container, codes)      -> renders a grid (codes optional, defaults to all 31)
- *   ILCineCards.PROGRAMS                          -> config array (31 entries)
+ *   ILCineCards.renderAll(container, codes)      -> renders a grid (codes optional, defaults to the card set)
+ *   ILCineCards.PROGRAMS                          -> config array for the cinematic preview cards
  *
  * Card: vertical 9:16 dark container, theme-accented, ~15s animation loop,
  * 4 numbered step pills highlighting 1->4, live stat count-up, price badge,
@@ -19,7 +19,7 @@
 var LOOP = 15; /* seconds per social loop */
 var ACCENT_DEFAULT = '#6ba8ff';
 
-/* ---------------- data: all 31 programs (source of truth from user order) ---------------- */
+/* ---------------- data: cinematic preview cards (IL-01 through IL-31) ---------------- */
 /* fields: code, title, take, steps[4], viz, vlabels[4], accent, hrs, mods, free */
 var PROGRAMS = [
  {code:'IL-01',title:'Esoteric Foundations',take:'Western esotericism decoded — from Hermeticism to the Golden Dawn.',steps:['Core esoteric map','Key texts & lineages','Symbol systems','Noah check-in'],viz:'radar',vlabels:['Hermeticism','Kabbalah','Alchemy','Tarot'],accent:'#c084fc',hrs:29,mods:5},
@@ -457,8 +457,8 @@ function buildCard(p){
   ticker.appendChild(document.createTextNode(' MODULES'));
 
   var foot = E('div', {'class':'ilcc-foot'}, card);
-  var price = E('span', {'class':'ilcc-price' + (p.free ? ' free' : ''), 'text': p.free ? 'FREE' : '$249'}, foot);
-  price.title = p.free ? 'Free and open' : '$249 · $999 all-access bundle';
+  var price = E('span', {'class':'ilcc-price free', 'text': 'FREE'}, foot);
+  price.title = 'Free and open';
   E('span', {'class':'ilcc-noah', 'text':'Noah-tutored'}, foot);
   E('a', {'class':'ilcc-cta', 'href':'/university/academy?id=' + p.code, 'text':'Open course →'}, foot);
 

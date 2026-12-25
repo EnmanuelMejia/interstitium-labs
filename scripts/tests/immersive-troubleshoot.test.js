@@ -197,7 +197,14 @@ test('page + assets: relative offline load, graded CLI stage, honesty copy, link
   for (const f of ['il-immersive-sims.js', 'il-immersive-cli.js', 'il-immersive-exam.js', 'il-immersive-review.js', 'il-immersive-troubleshoot.js', 'il-immersive-3d.js', 'il-immersive-troubleshoot-boot.js'])
     assert.ok(html.includes('src="/assets/' + f + '"'), f);
   assert.ok(html.indexOf('il-immersive-cli.js') < html.indexOf('il-immersive-3d.js'), 'CLI packs load before the player');
-  assert.equal(html.includes('https://interstitiumlabs.dev/assets/'), false);
+  const productionAssetUrls = [];
+  for (const m of html.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+    try {
+      const u = new URL(m[0]);
+      if (u.hostname === 'interstitiumlabs.dev' && u.pathname.startsWith('/assets/')) productionAssetUrls.push(u.href);
+    } catch (e) { /* ignore tokens that are not URLs */ }
+  }
+  assert.deepEqual(productionAssetUrls, [], 'offline page must load /assets/ relatively, not from the production host');
   assert.match(html, /simulated shell/i); assert.match(html, /not<\/strong> a live cluster, not killer\.sh/);
   assert.match(html, /data-il-ts-start data-count="5" data-minutes="30"/);
   assert.match(html, /data-il-ts-mesh/);
