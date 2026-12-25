@@ -1,9 +1,10 @@
 ---
-# Builds the Capacitor shell on both platforms whenever the mobile app or
+# Builds the Capacitor 9.2 shell on both platforms whenever the mobile app or
 # the web bundle script changes: Android debug and release builds with unit
-# tests and lint, and an unsigned iOS simulator build. Each build is then
-# launch-tested: installed on an Android 16 (API 36) emulator and on the
-# newest iPhone simulator, checked through a cold start and a
+# tests and lint, and an unsigned iOS simulator build. apps/mobile targets
+# Android compileSdk/targetSdk 37. Each build is then launch-tested: installed
+# on the current CI Android 16 (API 36) emulator and on the newest iPhone
+# simulator after an Xcode 26 iOS build, checked through a cold start and a
 # background/foreground cycle (plus an https://interstitiumlabs.dev link on
 # Android), with screenshots kept as artifacts. Nothing is signed or
 # published here.
@@ -74,7 +75,7 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Boot an Android 16 (API 36) emulator
+      - name: Boot the CI Android 16 (API 36) emulator (app compileSdk/targetSdk 37)
         env:
           IMAGE: "system-images;android-36;google_apis;x86_64"
         run: |
@@ -155,7 +156,7 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      - name: Select Xcode 26 (Capacitor 8 requires 26.0 or newer)
+      - name: Select Xcode 26 (Capacitor 9.2 iOS build)
         run: |
           xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$xcode" ]; then echo "No Xcode 26 on this runner image" >&2; exit 1; fi
