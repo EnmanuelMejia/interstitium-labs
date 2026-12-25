@@ -305,7 +305,7 @@
     var box = document.getElementById('counters');
     box.innerHTML = '';
     box.removeAttribute('aria-busy');
-    var nAcad = cat.academies.length || 10;
+    var nAcad = 37; // Interstitium canon: 37 courses (685 programs, 722 offerings)
     var hours = IL.totalHours() || 7690;
     var sittings = 0;
     cat.paths.forEach(function (p) { sittings += (p.modules || []).length; });
@@ -315,10 +315,10 @@
     box.appendChild(counter(String(sittings), 'sittings'));
     box.appendChild(counter(String(IL.assessments().length || 11), 'assessments'));
 
-    // Keep the academies heading honest: it follows the catalog, not the copy.
+    // Keep the academies heading aligned with Interstitium canon (37 courses).
     var acadH = document.getElementById('acad-h');
-    if (acadH && cat.academies.length) {
-      acadH.textContent = cat.academies.length + ' courses';
+    if (acadH) {
+      acadH.textContent = '37 courses';
     }
 
     var grid = document.getElementById('academy-grid');
