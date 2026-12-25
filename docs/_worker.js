@@ -8629,9 +8629,17 @@ export default {
     if (path === "/login" || path === "/login/" || path === "/signin" || path === "/signin/" || path === "/member" || path === "/member/") {
       return movedPermanently(request, "/account/");
     }
-    // 2026-10-09: ThreatLocker bootcamp without trailing slash -> with slash (LinkedIn links)
-    if (path === "/bootcamps/threatlocker-assessment-prep") {
-      return movedPermanently(request, "/bootcamps/threatlocker-assessment-prep/");
+    // 2026-12-25: standalone /bootcamps/* apps are not in this tree. Old
+    // ThreatLocker bootcamp URLs 301 to the university courses that carry
+    // the same prep (IL-24 assessment/interview, IL-27 infrastructure).
+    var BOOTCAMP_COURSE_REDIRECTS = {
+      "/bootcamps/threatlocker-assessment-prep": "/university/course?course=il-24-threatlocker-assessment-prep-cbt",
+      "/bootcamps/tl-interview": "/university/course?course=il-24-threatlocker-assessment-prep-cbt",
+      "/bootcamps/tl-infra-assessment-prep": "/university/course?course=il-27-it-infrastructure-specialist-threatlocker-mastery"
+    };
+    var bootcampTarget = BOOTCAMP_COURSE_REDIRECTS[path.replace(/\/$/, "")];
+    if (bootcampTarget) {
+      return movedPermanently(request, bootcampTarget);
     }
     // 2026-10-09: /bootcamps/ -> /bootcamp-catalog/ (cert-bootcamps worker 401s on direct access)
     if (path === "/bootcamps" || path === "/bootcamps/") {

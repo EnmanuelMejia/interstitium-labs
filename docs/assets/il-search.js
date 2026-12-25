@@ -30,7 +30,7 @@
     { t: "IL-28 · DevSecOps & Cloud", u: "/university/course?course=il-28-devsecops-cloud-infrastructure-mastery", type: "shortcut", k: "il28 devsecops flagship" },
     { t: "IL-27 · IT Infrastructure", u: "/university/course?course=il-27-it-infrastructure-specialist-threatlocker-mastery", type: "shortcut", k: "il27 infrastructure flagship" },
     { t: "IL-26 · Data Analyst", u: "/university/course?course=il-26-data-analyst-certification-senior-mastery", type: "shortcut", k: "il26 data analyst flagship" },
-    { t: "ThreatLocker assessment prep bootcamp", u: "/bootcamps/threatlocker-assessment-prep/", type: "bootcamp", k: "bootcamp threatlocker assessment" },
+    { t: "ThreatLocker assessment prep bootcamp", u: "/university/course?course=il-24-threatlocker-assessment-prep-cbt", type: "bootcamp", k: "bootcamp threatlocker assessment" },
     { t: "Bootcamp catalog", u: "/bootcamp-catalog/", type: "bootcamp", k: "bootcamps catalog" },
     { t: "Browse all 16 themed worlds", u: "/topics/", type: "theme", k: "topics themes" },
     { t: "Practice drills & labs", u: "/prep/drills/", type: "practice", k: "practice drills labs" },
