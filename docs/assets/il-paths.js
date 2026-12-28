@@ -10,6 +10,37 @@
   var STORAGE = "il.paths.v1";
   var DATA_URL = "/assets/il-paths.json";
   var cache = null;
+  /* Retired /paths/<id>/ detail pages are not in this tree. Cards open the
+     topic hub the worker already 301s those URLs to. */
+  var PATH_HREF = {
+    "adaptive-foundations": "/topics/om/",
+    "adaptive-ops-math": "/topics/math/",
+    "aws-cloud-ops": "/topics/cloud-devops/",
+    "aws-cloud-practitioner-plus": "/topics/cloud-devops/",
+    "data-analyst-to-ml": "/topics/data-eng/",
+    "data-science-certs": "/topics/data-eng/",
+    "devops-zero-to-hire": "/topics/cloud-devops/",
+    "devsecops-mastery": "/topics/cybersecurity/",
+    "enochian-programming": "/topics/esoteric/",
+    "fde-training": "/topics/cybersecurity/",
+    "frontier": "/topics/",
+    "fullstack-desk": "/topics/web-dev/",
+    "iac-terraform-gitops": "/topics/cloud-devops/",
+    "k8s-cka-exceed": "/topics/cloud-devops/",
+    "kubernetes-sre": "/topics/cloud-devops/",
+    "linux-lf-essentials": "/topics/linux-systems/",
+    "linux-rhcsa-spine": "/topics/linux-systems/",
+    "nvidia-ai": "/topics/ai-ml/",
+    "platform-sre": "/topics/cloud-devops/",
+    "python-systems": "/topics/programming/",
+    "roles": "/topics/",
+    "secops-blue-team": "/topics/cybersecurity/",
+    "vendor-map": "/topics/"
+  };
+
+  function pathHref(id) {
+    return PATH_HREF[id] || "/topics/";
+  }
 
   function safeParse(raw, fallback) {
     try {
@@ -241,9 +272,9 @@
     var nest = p.nest || "core";
     var border = p.featured ? "border border-cyan/25" : "";
     return (
-      '<a href="/paths/' +
-      esc(p.id) +
-      '/" class="il-surface rounded-xl bg-panel p-6 shadow-[0_0_0_1px_rgba(232,238,245,0.08)] sm:p-7 ' +
+      '<a href="' +
+      esc(pathHref(p.id)) +
+      '" class="il-surface rounded-xl bg-panel p-6 shadow-[0_0_0_1px_rgba(232,238,245,0.08)] sm:p-7 ' +
       border +
       '" data-path-id="' +
       esc(p.id) +

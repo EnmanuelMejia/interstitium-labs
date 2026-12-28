@@ -211,7 +211,7 @@
     'across IT operations, DevOps, security, and systems engineering. Everything I tell you comes from these on-site ' +
     'pages, answered on-device. What do you want to learn first?';
   var A_START = '**Where to start** depends on your target:\n\n' +
-    '- **DevOps / SRE roles:** [DevOps Zero to Hire](/paths/devops-zero-to-hire/) — Linux, networking, Git, containers, CI/CD.\n' +
+    '- **DevOps / SRE roles:** [DevOps Zero to Hire](/topics/cloud-devops/) — Linux, networking, Git, containers, CI/CD.\n' +
     '- **Security:** [CISSP](/learn/sequences/cissp/) and [Security+ / CySA+](/learn/sequences/security-plus-cysa/) study guides.\n' +
     '- **Study method itself:** [Deep Work](/learn/deep-work/) and the [Study Protocol](/learn/study-protocol/).\n\n' +
     'Tell me the role or the topic and I\u2019ll narrow it to one next step.';
@@ -226,7 +226,7 @@
     'and **[Security+ / CySA+](/learn/sequences/security-plus-cysa/)** covers microsegmentation with a hands-on zero-trust plan lab. ' +
     'Which one do you want?';
   var A_UNKNOWN = 'I don\u2019t have on-site material on that yet — I answer from this site\u2019s curriculum, and it doesn\u2019t cover it. ' +
-    'Try rephrasing, or start from [DevOps Zero to Hire](/paths/devops-zero-to-hire/), [Deep Work](/learn/deep-work/), or the [Study Protocol](/learn/study-protocol/).';
+    'Try rephrasing, or start from [DevOps Zero to Hire](/topics/cloud-devops/), [Deep Work](/learn/deep-work/), or the [Study Protocol](/learn/study-protocol/).';
 
   /* ============ Course-aware tutoring =================================
      The knowledge bundle carries the university courses (built from the

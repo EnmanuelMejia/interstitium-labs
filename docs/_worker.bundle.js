@@ -10110,6 +10110,7 @@ export default {
       "/paths/linux-lf-essentials": "/topics/linux-systems/",
       "/paths/linux-rhcsa-spine": "/topics/linux-systems/",
       "/paths/nvidia-ai": "/topics/ai-ml/",
+      "/paths/nvidia-ai/quest.html": "/topics/ai-ml/",
       "/paths/platform-sre": "/topics/cloud-devops/",
       "/paths/python-systems": "/topics/programming/",
       "/paths/roles": "/topics/",

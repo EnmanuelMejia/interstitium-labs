@@ -350,13 +350,13 @@
     { label: "Paths — Career tracks", href: "/paths/", keys: "paths" },
     { label: "Play — XP arena", href: "/play/", keys: "play game" },
     { label: "Enroll", href: "/enroll/", keys: "enroll join" },
-    { label: "Vendor deepen map", href: "/paths/vendor-map/", keys: "vendor" },
+    { label: "Vendor deepen map", href: "/topics/", keys: "vendor" },
     { label: "Noah · CrashLoopBackOff checks", href: "/coach/?prompt=" + encodeURIComponent("CrashLoopBackOff — first three checks."), keys: "muse prompt crashloop k8s" },
     { label: "Noah · CIDR /24 usable hosts", href: "/coach/?prompt=" + encodeURIComponent("Explain /24 usable hosts like an interviewer."), keys: "muse prompt cidr network" },
     { label: "Noah · readiness vs liveness", href: "/coach/?prompt=" + encodeURIComponent("Explain readiness vs liveness to a hiring manager."), keys: "muse prompt probe" },
-    { label: "Path · DevOps zero → hire", href: "/paths/devops-zero-to-hire/", keys: "path devops hire" },
-    { label: "Path · K8s CKA exceed", href: "/paths/k8s-cka-exceed/", keys: "path cka kubernetes" },
-    { label: "Path · DevSecOps mastery", href: "/paths/devsecops-mastery/", keys: "path devsecops" },
+    { label: "Path · DevOps zero → hire", href: "/topics/cloud-devops/", keys: "path devops hire" },
+    { label: "Path · K8s CKA exceed", href: "/topics/cloud-devops/", keys: "path cka kubernetes" },
+    { label: "Path · DevSecOps mastery", href: "/topics/cybersecurity/", keys: "path devsecops" },
   ];
 
   function deepenCmdFromCatalog() {

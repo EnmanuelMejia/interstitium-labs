@@ -129,7 +129,7 @@
         severity: "med",
         title: "Promote Frontier card",
         detail: "Top local score: " + top + " (" + JSON.stringify(frontierById[top]) + "). il-trending.js already sorts by il.frontier.scores.v1.",
-        action: "Keep " + top + " above the fold on /paths/frontier/; cite source URL in ops dossier."
+        action: "Keep " + top + " above the fold on /topics/; cite source URL in ops dossier."
       });
       if (frontierById[bot].down >= 2 || (frontierById[bot].clicks >= 3 && frontierById[bot].completes === 0)) {
         recs.push({
@@ -146,7 +146,7 @@
         severity: "low",
         title: "Frontier silent this week",
         detail: "Path traffic without frontier_* events.",
-        action: "Surface /paths/frontier/ CTA on paths + learn indexes."
+        action: "Surface /topics/ CTA on paths + learn indexes."
       });
     }
 
