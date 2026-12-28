@@ -17,11 +17,11 @@
       done: function () { try { return !!g.localStorage.getItem('il.proof.exported.v1'); } catch (e) { return false; } } }
   ];
   var PATH_PICKS = [
-    { id: 'devops-zero-to-hire', label: 'DevOps zero → hire', href: '/paths/devops-zero-to-hire/' },
-    { id: 'k8s-cka-exceed', label: 'K8s CKA exceed', href: '/paths/k8s-cka-exceed/' },
-    { id: 'devsecops-mastery', label: 'DevSecOps mastery', href: '/paths/devsecops-mastery/' },
-    { id: 'aws-cloud-ops', label: 'AWS cloud ops', href: '/paths/aws-cloud-ops/' },
-    { id: 'adaptive-ops-math', label: 'Ops math (adaptive-shape)', href: '/paths/adaptive-ops-math/' }
+    { id: 'devops-zero-to-hire', label: 'DevOps zero → hire', href: '/topics/cloud-devops/' },
+    { id: 'k8s-cka-exceed', label: 'K8s CKA exceed', href: '/topics/cloud-devops/' },
+    { id: 'devsecops-mastery', label: 'DevSecOps mastery', href: '/topics/cybersecurity/' },
+    { id: 'aws-cloud-ops', label: 'AWS cloud ops', href: '/topics/cloud-devops/' },
+    { id: 'adaptive-ops-math', label: 'Ops math (adaptive-shape)', href: '/topics/math/' }
   ];
   function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function pathPick() { try { return g.localStorage.getItem('il.os.path.v1') || ''; } catch (e) { return ''; } }

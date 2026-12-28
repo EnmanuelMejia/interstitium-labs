@@ -149,10 +149,37 @@ if("caches" in window){caches.keys().then(function(ks){for(var i=0;i<ks.length;i
     return scopes;
   }
 
-  /** Resolve a scope to a real page: /paths/<scope>/ or /learn/sequences/<scope>/.
-      Returns {title, href, total} where total = checklist items on that page. */
+  /** Resolve a scope to a real page. Retired /paths/<scope>/ detail URLs
+      now open the matching topic hub; sequence URLs stay as a fallback. */
+  var PATH_HREF = {
+    "adaptive-foundations": "/topics/om/",
+    "adaptive-ops-math": "/topics/math/",
+    "aws-cloud-ops": "/topics/cloud-devops/",
+    "aws-cloud-practitioner-plus": "/topics/cloud-devops/",
+    "data-analyst-to-ml": "/topics/data-eng/",
+    "data-science-certs": "/topics/data-eng/",
+    "devops-zero-to-hire": "/topics/cloud-devops/",
+    "devsecops-mastery": "/topics/cybersecurity/",
+    "enochian-programming": "/topics/esoteric/",
+    "fde-training": "/topics/cybersecurity/",
+    "frontier": "/topics/",
+    "fullstack-desk": "/topics/web-dev/",
+    "iac-terraform-gitops": "/topics/cloud-devops/",
+    "k8s-cka-exceed": "/topics/cloud-devops/",
+    "kubernetes-sre": "/topics/cloud-devops/",
+    "linux-lf-essentials": "/topics/linux-systems/",
+    "linux-rhcsa-spine": "/topics/linux-systems/",
+    "nvidia-ai": "/topics/ai-ml/",
+    "platform-sre": "/topics/cloud-devops/",
+    "python-systems": "/topics/programming/",
+    "roles": "/topics/",
+    "secops-blue-team": "/topics/cybersecurity/",
+    "vendor-map": "/topics/"
+  };
   function resolveScope(scope) {
-    var cands = ["/paths/" + scope + "/", "/learn/sequences/" + scope + "/"];
+    var cands = [];
+    if (PATH_HREF[scope]) cands.push(PATH_HREF[scope]);
+    cands.push("/learn/sequences/" + scope + "/");
     function tryNext(idx) {
       if (idx >= cands.length) return Promise.resolve(null);
       return fetch(cands[idx], { credentials: "same-origin" }).then(function (res) {

@@ -141,7 +141,7 @@ try {
     assert.equal(detail.hrefs[1], 'https://example.com/guide'); assert.equal(detail.dangerousElements, 0); assert.equal(detail.handlers, 0);
     assert.equal(detail.visibleUnsafeText, true); assert.equal(detail.bold, 'Sources'); assert.equal(detail.injected, false);
     await send(page, 'What should I learn first?');
-    assert.ok(await page.locator('.message.assistant a[href$="/paths/devops-zero-to-hire/"]').count() > 0);
+    assert.ok(await page.locator('.message.assistant a[href$="/topics/cloud-devops/"]').count() > 0);
     return detail;
   });
 
