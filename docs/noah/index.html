@@ -54,11 +54,11 @@
       color:var(--muted);border-radius:8px;padding:.6rem .7rem;font-size:.85rem;cursor:pointer}
     .thread-item:hover{background:rgba(255,255,255,.05);color:var(--text)}
     .thread-item.active{background:rgba(201,162,39,.12);color:var(--text)}
-    .thread-item .t-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .thread-item .t-del{opacity:0;border:0;background:transparent;color:var(--muted2);cursor:pointer;font-size:1rem;line-height:1;padding:2px 6px;border-radius:6px}
-    .thread-item:hover .t-del{opacity:1}
+    .thread-item .t-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0}
+    .thread-item .t-del{opacity:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:1rem;line-height:1;padding:2px 6px;border-radius:6px}
+    .thread-item:hover .t-del,.thread-item:focus-within .t-del{opacity:1}
     .thread-item .t-del:hover{color:#f87171;background:rgba(248,113,113,.12)}
-    .side-foot{border-top:1px solid var(--hairline2);padding:10px 14px;font-size:.75rem;color:var(--muted2)}
+    .side-foot{border-top:1px solid var(--hairline2);padding:10px 14px;font-size:.75rem;color:var(--muted)}
     .side-foot a{color:var(--muted);text-decoration:none}
     .side-foot a:hover{color:var(--gold)}
     .side-scrim{display:none}
@@ -212,7 +212,7 @@
           <div class="attach-preview" id="attachPreview" hidden></div>
           <div class="composer-box">
             <button class="icon-btn" id="attachBtn" aria-label="Attach a file" title="Attach a file">📎</button>
-            <input class="sr" type="file" id="fileInput" multiple
+            <input class="sr" type="file" id="fileInput" multiple aria-label="Attach a file"
               accept="image/*,.pdf,.txt,.md,.markdown,.json,.csv,.js,.ts,.py,.java,.c,.cpp,.h,.go,.rs,.rb,.php,.sh,.sql,.html,.css,.xml,.yaml,.yml,.toml,.log">
             <button class="icon-btn" id="micBtn" aria-label="Dictate with microphone" title="Dictate">🎙</button>
             <textarea id="composerInput" rows="1" maxlength="4000" placeholder="Ask Noah anything…" aria-label="Message Noah"></textarea>
@@ -412,16 +412,15 @@
       var q = (filter || '').toLowerCase();
       store.threads.forEach(function (t) {
         if (q && t.title.toLowerCase().indexOf(q) === -1) return;
-        var b = document.createElement('button');
-        b.className = 'thread-item' + (t.id === store.activeId ? ' active' : '');
-        b.type = 'button';
-        var sp = document.createElement('span'); sp.className = 't-title'; sp.textContent = t.title;
-        var del = document.createElement('span'); del.className = 't-del'; del.textContent = '×'; del.title = 'Delete chat'; del.setAttribute('role', 'button'); del.setAttribute('tabindex', '0');
+        var row = document.createElement('div');
+        row.className = 'thread-item' + (t.id === store.activeId ? ' active' : '');
+        var open = document.createElement('button');
+        open.className = 't-title'; open.type = 'button'; open.textContent = t.title;
+        var del = document.createElement('button'); del.className = 't-del'; del.type = 'button'; del.textContent = '×'; del.title = 'Delete chat'; del.setAttribute('aria-label', 'Delete chat ' + t.title);
         del.addEventListener('click', function (ev) { ev.stopPropagation(); deleteThread(t.id); if (!activeThread()) newThread(); renderAll(); });
-        del.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); del.click(); } });
-        b.appendChild(sp); b.appendChild(del);
-        b.addEventListener('click', function () { store.activeId = t.id; saveThreads(); renderAll(); closeSidebarMobile(); });
-        threadList.appendChild(b);
+        open.addEventListener('click', function () { store.activeId = t.id; saveThreads(); renderAll(); closeSidebarMobile(); });
+        row.appendChild(open); row.appendChild(del);
+        threadList.appendChild(row);
       });
       if (!threadList.children.length) {
         var p = document.createElement('p');
@@ -601,7 +600,7 @@
     sendBtn.addEventListener('click', sendCurrent);
     input.addEventListener('input', autoGrow);
     input.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendCurrent(); }
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); sendCurrent(); }
     });
     $('attachBtn').addEventListener('click', function () { fileInput.click(); });
     micBtn.addEventListener('click', toggleMic);
@@ -620,10 +619,10 @@
       var t = activeThread() || newThread();
       var demo = 'Here is how I visualize systems — every part in motion, together:\n\n```anatomy\n' +
         JSON.stringify({ title: 'Kerberos Authentication', parts: [
-          { label: 'Client', kind: 'core' }, { label: 'KDC', kind: 'core' },
-          { label: 'TGT', kind: 'part' }, { label: 'Service Ticket', kind: 'part' },
-          { label: 'Service', kind: 'core' }
-        ], flows: [{ from: 0, to: 1, label: 'AS-REQ' }, { from: 1, to: 0, label: 'TGT' }, { from: 0, to: 4, label: 'AP-REQ' }] }) +
+          { id: 'client', label: 'Client', x: 0.18, y: 0.42 }, { id: 'kdc', label: 'KDC', x: 0.50, y: 0.22 },
+          { id: 'tgt', label: 'TGT', x: 0.50, y: 0.62 }, { id: 'ticket', label: 'Service Ticket', x: 0.82, y: 0.62 },
+          { id: 'service', label: 'Service', x: 0.82, y: 0.42 }
+        ], flows: [{ from: 'client', to: 'kdc', label: 'AS-REQ' }, { from: 'kdc', to: 'client', label: 'TGT' }, { from: 'client', to: 'service', label: 'AP-REQ' }] }) +
         '\n```\nAsk me about any system and I will render its anatomy like this.';
       t.messages.push({ role: 'assistant', content: demo, ts: Date.now() });
       touchThread(t); renderAll();
