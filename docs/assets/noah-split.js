@@ -202,6 +202,7 @@
   pane.className = 'ilsx-pane';
   pane.setAttribute('aria-label', 'Workspace pane');
   pane.setAttribute('aria-hidden', 'true');
+  pane.inert = true;
   pane.innerHTML =
     '<div class="ilsx-drag" aria-hidden="true"></div>' +
     '<div class="ilsx-switcher"><div class="ilsx-seg" role="group" aria-label="Switch between chat and workspace">' +
@@ -290,6 +291,7 @@
     state.everOpened = true;
     pane.classList.add('ilsx-on');
     pane.setAttribute('aria-hidden', 'false');
+    pane.inert = false;
     var btn = $('ilSplitBtn');
     if (btn) btn.setAttribute('aria-pressed', 'true');
     applyLayout();
@@ -298,6 +300,7 @@
     state.open = false;
     pane.classList.remove('ilsx-on');
     pane.setAttribute('aria-hidden', 'true');
+    pane.inert = true;
     var btn = $('ilSplitBtn');
     if (btn) btn.setAttribute('aria-pressed', 'false');
     applyLayout();

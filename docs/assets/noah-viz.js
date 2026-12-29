@@ -126,12 +126,20 @@
     var f = fit(canvas), ctx = f.ctx, W = f.w, H = f.h;
     var step = 0, t = 0, raf = 0, alive = true, playing = false, playT = 0;
     var RM = reduced();
-    var parts = (spec.parts || []).map(function (p, i) {
-      return { id: p.id, label: p.label, desc: p.desc || '',
-               x0: p.x, y0: p.y, i: i,
+    var parts = (spec.parts || []).map(function (p, i, all) {
+      var cols = Math.max(1, Math.ceil(Math.sqrt(all.length || 1)));
+      var fallbackX = ((i % cols) + 1) / (cols + 1);
+      var fallbackY = (Math.floor(i / cols) + 1) / (Math.ceil((all.length || 1) / cols) + 1);
+      return { id: p.id != null && p.id !== '' ? p.id : i, label: p.label, desc: p.desc || '',
+               x0: typeof p.x === 'number' ? p.x : fallbackX, y0: typeof p.y === 'number' ? p.y : fallbackY, i: i,
                color: i % 2 ? BLUE : (i % 3 === 2 ? GOLD : CYAN) };
     });
-    var flows = spec.flows || [];
+    var flows = (spec.flows || []).map(function (fl) {
+      var from = fl.from, to = fl.to;
+      if (typeof from === 'number' && parts[from]) from = parts[from].id;
+      if (typeof to === 'number' && parts[to]) to = parts[to].id;
+      return { from: from, to: to, label: fl.label };
+    });
     var byId = {}; parts.forEach(function (p) { byId[p.id] = p; });
 
     function partPos(p, s, tt) {
