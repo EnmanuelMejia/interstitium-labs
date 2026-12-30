@@ -378,7 +378,7 @@
     page.querySelectorAll("[data-il-muse-prompt]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var q = btn.getAttribute("data-il-muse-prompt") || "";
-        var url = "/coach/?q=" + encodeURIComponent(q);
+        var url = "/noah/?q=" + encodeURIComponent(q);
         global.location.href = url;
       });
     });

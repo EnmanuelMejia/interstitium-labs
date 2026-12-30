@@ -218,11 +218,11 @@
   var A_IL11 = '**IL-11 \u00b7 Zero Trust & Endpoint Defense** is a real university course here: ' +
     'zero-trust architecture and endpoint defense, taught hands-on. ' +
     '[Open IL-11](/university/course?course=il-11-zero-trust-endpoint-defense)\n\n' +
-    'For zero-trust practice labs also see **[K8s CKA](/learn/sequences/k8s-cka/)** ' +
+    'For zero-trust practice labs also see **[K8s CKA](/topics/cloud-devops/)** ' +
     '(zero-trust network policies) and **[Security+ / CySA+](/learn/sequences/security-plus-cysa/)** (microsegmentation). ' +
     'Want the course or a lab first?';
   var A_ZT = 'Zero Trust on this site is taught as practice rather than a dedicated track: ' +
-    '**[K8s CKA](/learn/sequences/k8s-cka/)** covers zero-trust network policies (default-deny-all with explicit allow rules), ' +
+    '**[K8s CKA](/topics/cloud-devops/)** covers zero-trust network policies (default-deny-all with explicit allow rules), ' +
     'and **[Security+ / CySA+](/learn/sequences/security-plus-cysa/)** covers microsegmentation with a hands-on zero-trust plan lab. ' +
     'Which one do you want?';
   var A_UNKNOWN = 'I don\u2019t have on-site material on that yet — I answer from this site\u2019s curriculum, and it doesn\u2019t cover it. ' +

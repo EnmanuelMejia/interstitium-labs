@@ -26,9 +26,9 @@
     };
     try {
       var path = (g.location && g.location.pathname) || '';
-      if (path.indexOf('/labs/challenge') === 0) ctx.surface = 'challenge';
-      else if (path.indexOf('/labs') === 0) ctx.surface = 'labs';
-      else if (path.indexOf('/coach') === 0) ctx.surface = 'coach';
+      if (path.indexOf('/prep/drills/') === 0) ctx.surface = 'challenge';
+      else if (path.indexOf('/prep/drills/') === 0) ctx.surface = 'labs';
+      else if (path.indexOf('/noah/') === 0) ctx.surface = 'coach';
       else if (path.indexOf('/prep') === 0) ctx.surface = 'prep';
       var host = el || (g.document && g.document.querySelector('[data-il-live-assist], [data-il-coach]'));
       if (host) {

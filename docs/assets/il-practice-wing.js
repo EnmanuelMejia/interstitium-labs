@@ -4,11 +4,11 @@
   var bandCopy = {"numerals":"Start on counts, fractions, and rates. The ops-math path is the next reading, not a harder exam.","rates":"Rates and percentages are reliable. Log scales and tails are the fringe.","models":"You can read a metric and a probability. The next gap is the tail and the hold-out.","tails":"The baseline sits in the tail. Use it on a real budget, not as a trophy."};
   var LENGTH = 8;
   var rooms = [
-    ["Learn", "/learn/"],
+    ["Learn", "/topics/"],
     ["Paths", "/paths/"],
     ["Prep", "/prep/"],
     ["Academy", "/academy/"],
-    ["Coach", "/coach/"],
+    ["Coach", "/noah/"],
     ["Library", "/library/"]
   ];
   var audit = [
