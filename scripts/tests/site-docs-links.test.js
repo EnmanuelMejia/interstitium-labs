@@ -57,6 +57,9 @@ test('learner links no longer point at the withdrawn evidence note', () => {
     const text = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.equal(text.includes('/evidence/withdrawn-note/'), false, rel + ' still links to the removed note');
   }
+  const lps = fs.readFileSync(path.join(docs, 'work/lps-enrollment-analysis/index.html'), 'utf8');
+  assert.equal(lps.includes('offer letter'), false, 'LPS page still mentions an offer letter');
+  assert.equal(lps.includes('Evidence &amp; offer letter'), false);
   assert.equal(fs.existsSync(path.join(docs, 'evidence/withdrawn-note/index.html')), false);
   assert.equal(fs.existsSync(path.join(docs, 'work/lps-enrollment-analysis/index.html')), true);
 });
