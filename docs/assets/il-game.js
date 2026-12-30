@@ -189,7 +189,7 @@
       id: "q_superlab",
       title: "Clone SuperLab",
       xp: 40,
-      href: "/labs/superlab/#quickstart",
+      href: "/prep/drills/",
       hint: "Open hub · clone the flagship lab",
     },
   ];
@@ -751,9 +751,9 @@
       if (
         path.indexOf("/paths/") === 0 ||
         path.indexOf("/prep/") === 0 ||
-        path.indexOf("/learn") === 0 ||
+        path.indexOf("/topics/") === 0 ||
         path.indexOf("/founders") === 0 ||
-        path.indexOf("/labs/") === 0
+        path.indexOf("/prep/drills/") === 0
       ) {
         award("path_open", EVENT_XP.path_open, {
           id: path,

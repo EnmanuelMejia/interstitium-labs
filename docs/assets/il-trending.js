@@ -166,14 +166,14 @@
     var parts = [];
     var o = c.overlays || [];
     if (o.indexOf("adapt") >= 0) {
-      parts.push('<a class="text-cyan hover:text-paper" href="/adapt/">Adapt</a>');
+      parts.push('<a class="text-cyan hover:text-paper" href="/prep/drills/">Adapt</a>');
     }
     if (o.indexOf("lab") >= 0) {
-      parts.push('<a class="text-cyan hover:text-paper" href="/labs/superlab/">Lab</a>');
+      parts.push('<a class="text-cyan hover:text-paper" href="/prep/drills/">Lab</a>');
     }
     if (o.indexOf("muse") >= 0) {
       parts.push(
-        '<a class="text-cyan hover:text-paper" href="/coach/" data-il-frontier-muse="' +
+        '<a class="text-cyan hover:text-paper" href="/noah/" data-il-frontier-muse="' +
           esc(c.id) +
           '">Noah</a>'
       );

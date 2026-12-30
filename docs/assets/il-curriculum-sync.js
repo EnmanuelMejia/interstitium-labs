@@ -76,10 +76,10 @@
 
   function surfaceFromPath(path) {
     if (!path) return null;
-    if (path.indexOf('/labs') === 0) return 'labs';
+    if (path.indexOf('/prep/drills/') === 0) return 'labs';
     if (path.indexOf('/prep') === 0) return 'prep';
     if (path.indexOf('/paths') === 0) return 'paths';
-    if (path.indexOf('/learn') === 0) return 'learn';
+    if (path.indexOf('/topics/') === 0) return 'learn';
     if (path.indexOf('/immersive') === 0) return 'learn';
     return null;
   }

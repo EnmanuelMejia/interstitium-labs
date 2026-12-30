@@ -99,7 +99,7 @@
 
   var WIDTH_KEY = 'il-split-w';
   var GOLD = '#c9a227';
-  var DOC_PREFIXES = ['/university/', '/library/', '/my-notes/', '/pdf-library/', '/topics/', '/bootcamps/'];
+  var DOC_PREFIXES = ['/university/', '/library/', '/my-notes/', '/pdf-library/', '/topics/', '/bootcamp-catalog/'];
   var VIEW_TITLES = { feed: '☀️ Feed', ideas: '✨ Ideas', goals: '🎯 Goals', library: '📚 Library' };
 
   function esc(s) {

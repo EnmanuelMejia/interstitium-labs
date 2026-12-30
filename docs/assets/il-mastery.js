@@ -9,8 +9,8 @@
     learn: {
       title: 'Curriculum mastery loop',
       steps: [
-        { id: 'learn', title: 'Learn', hint: 'Open an outcome card & skills map', href: '/learn/skills/' },
-        { id: 'practice', title: 'Practice', hint: 'Ship a path block or SuperLab task', href: '/labs/superlab/' },
+        { id: 'learn', title: 'Learn', hint: 'Open an outcome card & skills map', href: '/topics/' },
+        { id: 'practice', title: 'Practice', hint: 'Ship a path block or SuperLab task', href: '/prep/drills/' },
         { id: 'checkpoint', title: 'Checkpoint', hint: 'Self-rate radar + drills', href: '/prep/drills/' }
       ]
     },
@@ -130,7 +130,7 @@
         ? 'All three stages checked — bump radar ratings or open Coach.'
         : n.title + ' — ' + n.hint;
       var cta = nextBox.querySelector('.il-mastery__cta');
-      cta.href = allDone ? '/coach/' : n.href;
+      cta.href = allDone ? '/noah/' : n.href;
       cta.textContent = allDone ? 'Open Coach' : 'Go · ' + n.title;
     }
 

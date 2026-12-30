@@ -165,10 +165,10 @@
     nav.setAttribute('aria-label', 'Noah companion');
     var path = (g.location && g.location.pathname) || '';
     var items = [
-      ['/coach/', 'Noah', '◆', path.indexOf('/coach') === 0],
+      ['/noah/', 'Noah', '◆', path.indexOf('/noah/') === 0],
       ['/paths/', 'Paths', '⬡', path.indexOf('/paths') === 0],
-      ['/labs/', 'Labs', '▣', path.indexOf('/labs') === 0],
-      ['/os/', 'OS', '◎', path.indexOf('/os') === 0 || path.indexOf('/founders') === 0]
+      ['/prep/drills/', 'Labs', '▣', path.indexOf('/prep/drills/') === 0],
+      ['/topics/', 'OS', '◎', path.indexOf('/topics/') === 0 || path.indexOf('/founders') === 0]
     ];
     nav.innerHTML = items.map(function (it) {
       return '<a href="' + it[0] + '"' + (it[3] ? ' class="is-on" aria-current="page"' : '') + '>' +
@@ -288,7 +288,7 @@
               id: 'w-' + t.id,
               title: 'Drill weak topic: ' + t.id,
               meta: 'Mastery ' + Math.round(t.mastery * 100) + '% · Adaptive',
-              href: '/adapt/'
+              href: '/prep/drills/'
             });
           });
       }
@@ -296,11 +296,11 @@
     if (!ideas.length) {
       ideas = [
         { id: 'i1', title: 'Warm up CIDR host bits', meta: 'Socratic check', href: null },
-        { id: 'i2', title: 'Pod triage order', meta: 'describe → logs → probes', href: '/labs/superlab/' },
-        { id: 'i3', title: 'Open Adaptive placement', meta: 'Build a weak-topic signal', href: '/adapt/' }
+        { id: 'i2', title: 'Pod triage order', meta: 'describe → logs → probes', href: '/prep/drills/' },
+        { id: 'i3', title: 'Open Adaptive placement', meta: 'Build a weak-topic signal', href: '/prep/drills/' }
       ];
     }
-    ideas.push({ id: 'i-sl', title: 'Enter DevOps SuperLab', meta: 'kind · Kustomize · Argo', href: '/labs/superlab/' });
+    ideas.push({ id: 'i-sl', title: 'Enter DevOps SuperLab', meta: 'kind · Kustomize · Argo', href: '/prep/drills/' });
     return ideas;
   }
 
@@ -372,7 +372,7 @@
               kind: 'adaptive',
               text: 'Weak signal · ' + t.id + ' (' + Math.round(t.mastery * 100) + '%)',
               ask: 'Quiz me Socratically on ' + t.id,
-              href: '/adapt/'
+              href: '/prep/drills/'
             });
           });
       }
@@ -383,14 +383,14 @@
         kind: 'boot',
         text: 'Place the adaptive field',
         ask: 'Walk me through placing the adaptive field',
-        href: '/adapt/'
+        href: '/prep/drills/'
       });
       out.push({
         id: 'boot-sl',
         kind: 'boot',
         text: 'Enter SuperLab',
         ask: 'What should I attempt first in DevOps SuperLab?',
-        href: '/labs/superlab/'
+        href: '/prep/drills/'
       });
     }
     return out.slice(0, 4);
@@ -403,7 +403,7 @@
         id: uid('appr'),
         title: 'Open DevOps SuperLab?',
         body: 'Local lab path — no third-party connectors. Approve to jump, or keep chatting.',
-        primary: { label: 'Open SuperLab', href: '/labs/superlab/' },
+        primary: { label: 'Open SuperLab', href: '/prep/drills/' },
         secondary: { label: 'Stay in chat', dismiss: true }
       };
     }
@@ -412,7 +412,7 @@
         id: uid('appr'),
         title: 'Open Adaptive placement?',
         body: 'Build a weak-topic signal on-device. First-party Interstitium only.',
-        primary: { label: 'Open Adaptive', href: '/adapt/' },
+        primary: { label: 'Open Adaptive', href: '/prep/drills/' },
         secondary: { label: 'Not now', dismiss: true }
       };
     }
@@ -437,9 +437,9 @@
         command: "python3 -c \"import ipaddress; n=ipaddress.ip_network('10.0.0.0/24'); print(n.num_addresses, list(n.hosts())[:3])\"",
         checklist: ['Prefix length?', 'Usable hosts?', 'Network vs broadcast?', 'Overlap with another route?'],
         links: [
-          { href: '/adapt/', label: 'Adaptive' },
-          { href: '/labs/superlab/', label: 'SuperLab' },
-          { href: '/proof/', label: 'Proof export' }
+          { href: '/prep/drills/', label: 'Adaptive' },
+          { href: '/prep/drills/', label: 'SuperLab' },
+          { href: '/evidence/', label: 'Proof export' }
         ]
       };
     }
@@ -450,9 +450,9 @@
         command: 'kubectl describe pod <name> -n <ns>; kubectl logs <name> -n <ns> --previous; kubectl get events -n <ns> --sort-by=.lastTimestamp | tail',
         checklist: ['Phase + last event', 'Logs (--previous)', 'Probes / resources / image', 'Export proof note'],
         links: [
-          { href: '/labs/superlab/', label: 'SuperLab' },
+          { href: '/prep/drills/', label: 'SuperLab' },
           { href: '/paths/', label: 'Paths' },
-          { href: '/proof/', label: 'Proof export' }
+          { href: '/evidence/', label: 'Proof export' }
         ]
       };
     }
@@ -462,7 +462,7 @@
         body: 'Published → revert. Local only → reset. Replay → cherry-pick.',
         command: 'git status -sb; git log --oneline -5; git remote -v',
         checklist: ['Is it published?', 'Named branch target?', 'Redact secrets'],
-        links: [{ href: '/adapt/', label: 'Adaptive' }, { href: '/proof/', label: 'Proof export' }]
+        links: [{ href: '/prep/drills/', label: 'Adaptive' }, { href: '/evidence/', label: 'Proof export' }]
       };
     }
     if (/terraform|pipeline|ci\/?cd|linux|systemd|ansible/i.test(t)) {
@@ -471,10 +471,10 @@
         body: 'Practice beats answer dumps. Bring Noah a hypothesis after one lab sitting.',
         checklist: ['One observation', 'One hypothesis', 'One command tried', 'Link proof export'],
         links: [
-          { href: '/labs/superlab/', label: 'SuperLab' },
-          { href: '/adapt/', label: 'Adaptive OS' },
-          { href: '/proof/', label: 'Proof export' },
-          { href: '/os/', label: 'Hire OS' }
+          { href: '/prep/drills/', label: 'SuperLab' },
+          { href: '/prep/drills/', label: 'Adaptive OS' },
+          { href: '/evidence/', label: 'Proof export' },
+          { href: '/topics/', label: 'Hire OS' }
         ]
       };
     }
@@ -484,8 +484,8 @@
         body: 'Export inspectable markdown from local adaptive + Noah + exam state — no invented server claims.',
         checklist: ['Refresh snapshot', 'Download .md or print PDF', 'Keep honesty labels'],
         links: [
-          { href: '/proof/', label: 'Open proof export' },
-          { href: '/os/', label: 'Hire OS loop' },
+          { href: '/evidence/', label: 'Open proof export' },
+          { href: '/topics/', label: 'Hire OS loop' },
           { href: '/evidence/', label: 'Evidence wall' }
         ]
       };
@@ -496,9 +496,9 @@
         body: 'Jump the hire loop — Adapt placement → path phase → lab → Noah → proof.',
         links: [
           { href: '/paths/', label: 'Paths' },
-          { href: '/os/', label: 'Hire OS' },
-          { href: '/adapt/', label: 'Adapt' },
-          { href: '/labs/superlab/', label: 'SuperLab' }
+          { href: '/topics/', label: 'Hire OS' },
+          { href: '/prep/drills/', label: 'Adapt' },
+          { href: '/prep/drills/', label: 'SuperLab' }
         ]
       };
     }
@@ -512,17 +512,17 @@
     function add(id, title, meta, href) {
       if (seen[id]) return;
       seen[id] = 1;
-      out.push({ id: id, title: title, meta: meta || '', href: href || '/coach/', t: Date.now(), read: false });
+      out.push({ id: id, title: title, meta: meta || '', href: href || '/noah/', t: Date.now(), read: false });
     }
     (state.goals || []).forEach(function (g0) {
-      if (!g0.done) add('goal:' + g0.id, 'Goal nudge · ' + g0.title, 'Open goal · ask Noah for a Socratic next step', '/coach/');
+      if (!g0.done) add('goal:' + g0.id, 'Goal nudge · ' + g0.title, 'Open goal · ask Noah for a Socratic next step', '/noah/');
     });
     ideasFromAdaptive().forEach(function (idea) {
-      add('idea:' + idea.id, idea.title, idea.meta || 'Weak Adapt topic', idea.href || '/adapt/');
+      add('idea:' + idea.id, idea.title, idea.meta || 'Weak Adapt topic', idea.href || '/prep/drills/');
     });
     if (!out.length) {
-      add('default:superlab', 'Study nudge · SuperLab sitting', '15 min · Kind + Kustomize + Argo', '/labs/superlab/');
-      add('default:cidr', 'Study nudge · CIDR out loud', 'Explain a /24 before the calculator', '/adapt/');
+      add('default:superlab', 'Study nudge · SuperLab sitting', '15 min · Kind + Kustomize + Argo', '/prep/drills/');
+      add('default:cidr', 'Study nudge · CIDR out loud', 'Explain a /24 before the calculator', '/prep/drills/');
     }
     return out.slice(0, 8);
   }
@@ -2052,7 +2052,7 @@
           id: uid('boot'),
           title: 'Start with Adaptive placement?',
           body: 'Proactive local nudge — place the field to build weak-topic signals. First-party only.',
-          primary: { label: 'Open Adaptive', href: '/adapt/' },
+          primary: { label: 'Open Adaptive', href: '/prep/drills/' },
           secondary: { label: 'Ask a stuck question', dismiss: true }
         }
       });
@@ -2089,7 +2089,7 @@
       g.sessionStorage.setItem('il.muse.pending.prompt', text);
     } catch (e) {}
     if (opts.navigate !== false && !document.querySelector('[data-il-muse]')) {
-      g.location.href = '/coach/?prompt=' + encodeURIComponent(text);
+      g.location.href = '/noah/?prompt=' + encodeURIComponent(text);
       return true;
     }
     return false;
