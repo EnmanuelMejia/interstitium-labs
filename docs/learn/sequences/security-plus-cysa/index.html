@@ -806,6 +806,7 @@ if("caches" in window){caches.keys().then(function(ks){for(var i=0;i<ks.length;i
 (function(){
 var w=document.querySelector('[data-il-widget="ioc"]');if(!w)return;
 var lines=w.querySelectorAll('.il-logline'),out=w.querySelector('[data-il-ioc-out]');
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 var why={ioc:'14k login attempts in 6 minutes is a password-spray, not a user.',
 'db-01':'10.4 GB to a first-seen external host is the exfiltration pattern.',
 'ws-09':'Obfuscated PowerShell on a user workstation is a classic execution indicator.',
@@ -821,8 +822,8 @@ w.querySelector('[data-il-ioc-go]').addEventListener('click',function(){
 var c=0,t=0,notes=[];
 lines.forEach(function(l){
 var kind=l.getAttribute('data-kind'),marked=l.classList.contains('sel-ioc')?'ioc':(l.classList.contains('sel-fp')?'fp':null);
-if(kind==='ioc'){t++;if(marked==='ioc'){c++;}else{notes.push('MISSED: '+l.textContent.slice(0,72)+'…');}}
-else{if(marked==='ioc'){notes.push('FALSE ALARM: '+l.textContent.slice(0,72)+'… — benign activity misread as hostile.');}}
+if(kind==='ioc'){t++;if(marked==='ioc'){c++;}else{notes.push('MISSED: '+esc(l.textContent.slice(0,72))+'…');}}
+else{if(marked==='ioc'){notes.push('FALSE ALARM: '+esc(l.textContent.slice(0,72))+'… — benign activity misread as hostile.');}}
 });
 var msg='<strong>'+c+' / '+t+' IOCs found.</strong> ';
 if(c===t&&notes.length===0){msg+='Clean triage. In a real SOC, each of these becomes a ticket with scope, timeline, and containment.';out.className='il-lab-result good';}
