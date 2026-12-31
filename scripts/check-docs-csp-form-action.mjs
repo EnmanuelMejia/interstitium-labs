@@ -40,11 +40,12 @@ function walkHtml(dir, out = []) {
 function hostnameOf(value) {
   if (!value) return '';
   const raw = String(value).trim();
-  if (!raw || raw.startsWith('#') || raw.startsWith('mailto:') || raw.startsWith('javascript:')) {
-    return '';
-  }
+  if (!raw || raw.startsWith('#')) return '';
+  // Non-network schemes have no host. Include data: and vbscript: so the
+  // scheme check stays complete.
+  if (/^(?:mailto|tel|javascript|data|blob|vbscript):/i.test(raw)) return '';
   try {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return new URL(raw).hostname.toLowerCase();
+    if (/^https?:\/\//i.test(raw)) return new URL(raw).hostname.toLowerCase();
     if (raw.startsWith('//')) return new URL('https:' + raw).hostname.toLowerCase();
   } catch {
     return '';

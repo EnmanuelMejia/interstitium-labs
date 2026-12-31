@@ -38,6 +38,9 @@ test('payment origin helper recognizes Stripe and PayPal form targets only', asy
   assert.equal(isPaymentOrigin('https://checkout.stripe.com/c/pay/cs_test'), true);
   assert.equal(isPaymentOrigin('/api/waitlist'), false);
   assert.equal(isPaymentOrigin('https://interstitiumlabs.dev/enroll/'), false);
+  assert.equal(isPaymentOrigin('javascript:alert(1)'), false);
+  assert.equal(isPaymentOrigin('data:text/html,https://buy.stripe.com'), false);
+  assert.equal(isPaymentOrigin('vbscript:msgbox(1)'), false);
   assert.deepEqual(
     paymentTokens(formActionDirective("default-src 'self'; form-action 'self' https://buy.stripe.com https://www.paypal.com; object-src 'none'")),
     ['https://buy.stripe.com', 'https://www.paypal.com'],
