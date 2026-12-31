@@ -3,9 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "check": "node scripts/check-noah.mjs && node scripts/check-docs-links.mjs",
+    "check": "node scripts/check-noah.mjs && node scripts/check-docs-links.mjs && node scripts/check-docs-csp-form-action.mjs",
     "check:links": "node scripts/check-docs-links.mjs",
-    "test": "node --test scripts/tests/noah-*.test.js scripts/tests/immersive-*.test.js scripts/tests/pay-address.test.js scripts/tests/site-bootcamp-links.test.js scripts/tests/site-path-links.test.js scripts/tests/site-docs-links.test.js",
+    "test": "node --test scripts/tests/noah-*.test.js scripts/tests/immersive-*.test.js scripts/tests/pay-address.test.js scripts/tests/site-bootcamp-links.test.js scripts/tests/site-path-links.test.js scripts/tests/site-docs-links.test.js scripts/tests/site-csp-form-action.test.js",
     "test:browser": "node scripts/test-noah-browser.mjs",
     "verify:live": "node scripts/verify-noah-baseline.mjs",
     "test:immersive:browser": "node scripts/test-immersive-browser.mjs"
@@ -16,7 +16,8 @@
     "wrangler": "4.171.1"
   },
   "overrides": {
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "ws": "8.23.4"
   },
   "dependencies": {
     "@noble/curves": "^1.9.1",
