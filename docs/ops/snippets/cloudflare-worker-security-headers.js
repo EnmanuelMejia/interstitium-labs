@@ -22,7 +22,7 @@ export function applyEnterpriseSecurityHeaders(response) {
       "manifest-src 'self'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
-      "form-action 'self' https://buy.stripe.com https://www.paypal.com",
+      "form-action 'self'",
       "object-src 'none'",
       "upgrade-insecure-requests",
     ].join("; ")

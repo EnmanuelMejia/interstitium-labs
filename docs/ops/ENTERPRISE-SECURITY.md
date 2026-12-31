@@ -126,7 +126,7 @@ Alignment target: **MASVS-L1** + selected L2 network/storage controls for Capaci
 
 | Header | Value (summary) |
 | --- | --- |
-| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self'`; `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`; `font-src 'self' https://fonts.gstatic.com`; `img-src 'self' data: blob:`; `connect-src 'self'`; `worker-src 'self'`; `manifest-src 'self'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self' https://buy.stripe.com https://www.paypal.com`; `object-src 'none'`; `upgrade-insecure-requests` |
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self'`; `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`; `font-src 'self' https://fonts.gstatic.com`; `img-src 'self' data: blob:`; `connect-src 'self'`; `worker-src 'self'`; `manifest-src 'self'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'`; `object-src 'none'`; `upgrade-insecure-requests` |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains; preload` (+ Cloudflare Edge HSTS) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
